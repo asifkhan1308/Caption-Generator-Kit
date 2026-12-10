@@ -87,17 +87,10 @@ function getGeminiClient(): GoogleGenAI {
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error("GEMINI_API_KEY environment variable is required. Please set it in Settings > Secrets.");
+    throw new Error("GEMINI_API_KEY is not set. Add it to your .env file (see .env.example).");
   }
 
-  aiClient = new GoogleGenAI({
-    apiKey: apiKey,
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
-      },
-    },
-  });
+  aiClient = new GoogleGenAI({ apiKey });
 
   return aiClient;
 }
@@ -482,9 +475,12 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
+// `npm start` passes --production so it works the same on Windows, macOS and Linux.
+const isProduction = process.env.NODE_ENV === "production" || process.argv.includes("--production");
+
 async function startServer() {
   // Vite integration for dev server
-  if (process.env.NODE_ENV !== "production") {
+  if (!isProduction) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
@@ -502,7 +498,7 @@ async function startServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running at http://0.0.0.0:${PORT} in ${process.env.NODE_ENV || "development"} mode`);
+    console.log(`Caption Studio Pro running at http://localhost:${PORT} (${isProduction ? "production" : "development"} mode)`);
   });
 }
 

@@ -17,9 +17,11 @@ export function wavDurationSeconds(head: Buffer, totalBytes: number): number | n
       byteRate = head.readUInt32LE(offset + 16);
     } else if (id === "data") {
       if (!byteRate) return null;
-      // Trust the real payload size over the header's claim (it can't be
-      // under-reported to dodge metering).
-      const dataBytes = Math.max(size, totalBytes - (offset + 8));
+      // Meter the audio actually uploaded, not the header's claim: a header
+      // can't under-report to dodge limits, and streaming writers (ffmpeg to a
+      // pipe, some recorders) put a 0xFFFFFFFF placeholder that would
+      // otherwise read as hours.
+      const dataBytes = Math.max(0, totalBytes - (offset + 8));
       return dataBytes / byteRate;
     }
     offset += 8 + size + (size % 2);

@@ -16,10 +16,24 @@ async function lib() {
   return import("@huggingface/transformers");
 }
 
+/** Jobs run one at a time, so keep a single model in memory (~0.6–2.5 GB each). */
+async function unloadExcept(keep: string) {
+  for (const [model, p] of pipelines) {
+    if (model === keep) continue;
+    pipelines.delete(model);
+    try {
+      await (await p).dispose?.();
+    } catch {
+      // failed loads have nothing to free
+    }
+  }
+}
+
 async function getPipeline(size: ServerWhisperModel) {
   const { pipeline } = await lib();
   for (const model of [`onnx-community/whisper-${size}_timestamped`, `onnx-community/whisper-${size}`]) {
     if (!pipelines.has(model)) {
+      await unloadExcept(model);
       pipelines.set(model, pipeline("automatic-speech-recognition", model, { dtype: "q8" } as any));
     }
     try {
@@ -38,6 +52,15 @@ export function wavToFloat32(wav: Buffer): Float32Array {
   while (offset + 8 <= wav.length) {
     const id = wav.toString("ascii", offset, offset + 4);
     const size = wav.readUInt32LE(offset + 4);
+    if (id === "fmt " && offset + 24 <= wav.length) {
+      const format = wav.readUInt16LE(offset + 8);
+      const channels = wav.readUInt16LE(offset + 10);
+      const rate = wav.readUInt32LE(offset + 12);
+      const bits = wav.readUInt16LE(offset + 22);
+      if ((format !== 1 && format !== 0xfffe) || channels !== 1 || rate !== 16000 || bits !== 16) {
+        throw new Error(`Audio must be 16 kHz mono 16-bit WAV (got ${rate} Hz, ${channels} ch, ${bits}-bit).`);
+      }
+    }
     if (id === "data") {
       const start = offset + 8;
       const end = Math.min(wav.length, start + size);

@@ -25,8 +25,8 @@ import {
 } from "lucide-react";
 import { TARGET_LANGUAGES } from "./constants/languages";
 
-const DEMO_VIDEO_URL =
-  "https://assets.mixkit.co/videos/preview/mixkit-girl-in-neon-sign-city-40011-large.mp4";
+// Bundled with the app (public/demo.mp4) so the first screen never depends on a third-party CDN.
+const DEMO_VIDEO_URL = "/demo.mp4";
 
 const DEMO_CAPTIONS: CaptionItem[] = [
   { id: "d1", text: "Welcome", start: 0.1, end: 1.2 },
@@ -59,10 +59,10 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [videoMeta, setVideoMeta] = useState<VideoMetadata | null>({
     name: "Demo Neon Lights.mp4",
-    size: 14200000,
+    size: 386295,
     duration: 16.5,
-    width: 1080,
-    height: 1920,
+    width: 540,
+    height: 960,
   });
 
   // Right Inspector Tab Mode ("inspector" | "transcript" | "export")
@@ -297,10 +297,19 @@ export default function App() {
       console.warn("Could not capture audio stream from video element. Exporting video-only file.", err);
     }
 
-    let mimeType = "video/webm;codecs=vp9";
-    if (!MediaRecorder.isTypeSupported(mimeType)) {
-      mimeType = "video/webm";
-    }
+    // Prefer H.264 MP4 (what Instagram/TikTok/Shorts expect); Chrome 126+,
+    // Edge and Safari can record it. Elsewhere (Firefox, Chromium builds
+    // without H.264) fall back to WebM rather than VP9-in-MP4.
+    const mimeType =
+      [
+        "video/mp4;codecs=avc1.640028,mp4a.40.2",
+        "video/mp4;codecs=avc1.4D401F,mp4a.40.2",
+        "video/mp4;codecs=avc1.42E01F,mp4a.40.2",
+        "video/mp4;codecs=avc1.640028,opus",
+        "video/webm;codecs=vp9,opus",
+        "video/webm",
+      ].find((t) => MediaRecorder.isTypeSupported(t)) || "video/webm";
+    const container = mimeType.startsWith("video/mp4") ? "mp4" : "webm";
 
     try {
       const recorder = new MediaRecorder(combinedStream, { mimeType });
@@ -312,11 +321,11 @@ export default function App() {
       };
 
       recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: "video/webm" });
+        const blob = new Blob(chunks, { type: `video/${container}` });
         const url = URL.createObjectURL(blob);
 
         const baseName = videoFile ? videoFile.name.replace(/\.[^/.]+$/, "") : "auto_captioned";
-        const downloadName = `${baseName}_captioned.webm`;
+        const downloadName = `${baseName}_captioned.${container}`;
 
         const a = document.createElement("a");
         a.href = url;
@@ -1016,7 +1025,7 @@ export default function App() {
               <div className="bg-[#2C2C2E]/60 border border-white/[0.06] rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#F5F5F7]">
-                    1080p Burned-In Video (.webm)
+                    1080p Burned-In Video
                   </span>
                   <span className="text-xs font-mono tabular-nums text-[#86868B]">
                     30 fps · VP9

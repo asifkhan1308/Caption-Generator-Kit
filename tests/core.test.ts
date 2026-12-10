@@ -34,6 +34,12 @@ test("wav duration can't be under-reported via the header", () => {
   assert.equal(wavDurationSeconds(buf.subarray(0, 150), buf.length), 90);
 });
 
+test("wav duration ignores a streaming placeholder size in the header", () => {
+  const buf = wav(11);
+  buf.writeUInt32LE(0xffffffff, 40); // data chunk size as written by ffmpeg to a pipe
+  assert.equal(wavDurationSeconds(buf.subarray(0, 150), buf.length), 11);
+});
+
 test("non-wav input is rejected", () => {
   assert.equal(wavDurationSeconds(Buffer.from("not a wav file at all".repeat(5)), 200), null);
 });
@@ -75,7 +81,12 @@ function runInMockAE(script: string) {
   const layer = (text?: string) => {
     const l = prop();
     l.moveAfter = () => {};
-    l.sourceRectAtTime = () => ({ left: -50, top: -20, width: 100, height: 40 });
+    // Text width grows with font size and length, like real glyph layout.
+    l.sourceRectAtTime = () => {
+      const doc = l.props["ADBE Text Properties"]?.props["ADBE Text Document"]?.value;
+      const w = doc?.text ? doc.text.length * (doc.fontSize || 40) * 0.6 : 100;
+      return { left: -w / 2, top: -20, width: w, height: 40 };
+    };
     if (text !== undefined) l.property("ADBE Text Properties").property("ADBE Text Document").value = { text, resetCharStyle() {} };
     layers.push(l);
     return l;
@@ -124,4 +135,25 @@ test("After Effects script tolerates a partial style object", () => {
     width: 1920, height: 1080, fps: 24, duration: 1,
   });
   assert.match(runInMockAE(script).alerts.join(), /imported 1 caption layers/);
+});
+
+test("After Effects script shrinks captions that would overflow the frame", () => {
+  const script = generateAfterEffectsScript({
+    captions: [
+      { id: "1", text: "hi", start: 0, end: 1 },
+      { id: "2", text: "SUPERCALIFRAGILISTIC", start: 1, end: 2 },
+    ],
+    style: { ...DEFAULT_PRESETS[0], fontSize: 7 },
+    width: 1080, height: 1920, fps: 30, duration: 2,
+  });
+  const { layers } = runInMockAE(script);
+  const docs = layers
+    .map((l) => l.props["ADBE Text Properties"]?.props["ADBE Text Document"]?.value)
+    .filter((d) => d?.text);
+  const short = docs.find((d) => d.text.toLowerCase() === "hi");
+  const long = docs.find((d) => /supercali/i.test(d.text));
+  assert.ok(Math.abs(short.fontSize - 1920 * 0.07) < 0.01, "short caption keeps its size");
+  const width = long.text.length * long.fontSize * 0.6;
+  assert.ok(width <= 1080 * 0.9 + 0.01, `long caption fits (${width.toFixed(0)}px)`);
+  assert.ok(long.fontSize < short.fontSize);
 });

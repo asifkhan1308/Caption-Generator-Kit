@@ -265,8 +265,18 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
       doc.justification = justify;
       srcProp.setValue(doc);
 
-      // Anchor at the visual center of the text so scale/rotate feel natural.
+      // Shrink long captions so they stay inside the frame.
       var r = layer.sourceRectAtTime(0, false);
+      var maxW = W * (CFG.align === "center" ? 0.9 : 0.8);
+      for (var fitPass = 0; fitPass < 3 && r.width > maxW; fitPass++) {
+        doc = srcProp.value;
+        doc.fontSize = doc.fontSize * (maxW / r.width) * 0.98;
+        if (CFG.stroke) doc.strokeWidth = Math.max(0.5, doc.fontSize * CFG.strokeFactor);
+        srcProp.setValue(doc);
+        r = layer.sourceRectAtTime(0, false);
+      }
+
+      // Anchor at the visual center of the text so scale/rotate feel natural.
       layer.property("ADBE Transform Group").property("ADBE Anchor Point").setValue([r.left + r.width / 2, r.top + r.height / 2]);
 
       layer.inPoint = c.s;

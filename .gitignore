@@ -8,3 +8,4 @@ coverage/
 !.env.example
 data/
 ae-plugin/*.zip
+ae-plugin/.zip-stage/

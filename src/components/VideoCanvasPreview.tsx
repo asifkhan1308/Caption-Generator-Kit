@@ -126,6 +126,15 @@ export default function VideoCanvasPreview({
 
     resizeCanvas();
     setVideoLoaded(true);
+    // A paused, hidden <video> may not decode any frame until it plays;
+    // a tiny seek makes the first frame (and first caption) show right away.
+    if (video.paused && video.currentTime === 0) {
+      try {
+        video.currentTime = 0.001;
+      } catch {
+        // ignore
+      }
+    }
   };
 
   // The main rendering loop on the Canvas
@@ -189,16 +198,14 @@ export default function VideoCanvasPreview({
         const text = activeCaption.text;
 
         // Custom responsive styling calculation
-        const fontSizeInPx = (ch * style.fontSize) / 100;
-        
+        let fontSizeInPx = (ch * style.fontSize) / 100;
+
         // Build dynamic font style string
-        const fontStyle = [
-          style.isItalic ? "italic" : "",
-          style.isBold ? "bold" : "",
-          `${fontSizeInPx}px`,
-          style.fontFamily
-        ].filter(Boolean).join(" ");
-        ctx.font = fontStyle;
+        const fontFor = (size: number) =>
+          [style.isItalic ? "italic" : "", style.isBold ? "bold" : "", `${size}px`, style.fontFamily]
+            .filter(Boolean)
+            .join(" ");
+        ctx.font = fontFor(fontSizeInPx);
         
         const alignment = style.textAlignment || "center";
         ctx.textAlign = alignment;
@@ -232,6 +239,21 @@ export default function VideoCanvasPreview({
         } else if (style.textCase === "capitalize") {
           fullText = text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
         }
+
+        // Shrink long captions so they never run off the edge of the frame.
+        // Font size and letter spacing scale together; re-measure because
+        // glyph widths don't scale perfectly linearly.
+        const maxTextWidth = cw * (alignment === "center" ? 0.9 : 0.8);
+        const baseSpacing = (style.letterSpacing ?? 0) * px;
+        let fit = 1;
+        for (let i = 0; i < 4; i++) {
+          const measured = ctx.measureText(fullText).width;
+          if (measured <= maxTextWidth) break;
+          fit *= (maxTextWidth / measured) * 0.98;
+          ctx.font = fontFor(fontSizeInPx * fit);
+          if ("letterSpacing" in ctx) (ctx as any).letterSpacing = `${baseSpacing * fit}px`;
+        }
+        fontSizeInPx *= fit;
 
         // --- ANIMATION / TRANSITION TIMING MATH ---
         const animType = style.animationType || "pop";
@@ -540,6 +562,7 @@ export default function VideoCanvasPreview({
           ref={localVideoRef}
           src={resolvedVideoSrc || undefined}
           crossOrigin="anonymous"
+          preload="auto"
           playsInline
           className="hidden"
           onLoadedMetadata={handleLoadedMetadata}
