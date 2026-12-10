@@ -33,6 +33,17 @@ export interface PlanLimits {
   watermark: boolean;
   afterEffectsExport: boolean;
   customPrompt: boolean;
+  /** Free mode: every feature unlocked for everyone, funded by ads & support */
+  everythingFree?: boolean;
+}
+
+/**
+ * FREE_MODE (default on): no paywall. Everyone gets every feature with no
+ * watermark; a generous per-visitor monthly fair-use limit protects the
+ * server. Set FREE_MODE=false to switch back to Free/Pro plans.
+ */
+export function freeMode(): boolean {
+  return !/^(0|false|no|off)$/i.test((process.env.FREE_MODE ?? "true").trim());
 }
 
 export function getPlans(): Record<PlanId, PlanLimits> {
@@ -86,15 +97,29 @@ export function resolveEntitlement(req: Request): Entitlement {
   const cid = String(req.header("x-client-id") || "").slice(0, 64).replace(/[^\w-]/g, "");
   const subjects = [`ip:${clientIp(req)}`];
   if (cid) subjects.push(`cid:${cid}`);
+  if (freeMode()) {
+    return { plan: freeModePlan(plans.pro), license: null, subjects };
+  }
   return { plan: plans.free, license: null, subjects };
+}
+
+/** Everything Pro has, at no cost, with its own monthly fair-use minutes. */
+export function freeModePlan(pro: PlanLimits): PlanLimits {
+  return {
+    ...pro,
+    name: "Free",
+    priceLabel: "$0",
+    monthlyMinutes: num(process.env.FREE_MODE_MONTHLY_MINUTES, 600),
+    everythingFree: true,
+  };
 }
 
 export function usageSummary(ent: Entitlement) {
   if (ent.plan.id === "pro") {
-    const u = getUsage(monthPeriod(), ent.subjects[0]);
+    const seconds = Math.max(...ent.subjects.map((s) => getUsage(monthPeriod(), s).seconds));
     return {
       period: "month" as const,
-      used: Math.round((u.seconds / 60) * 10) / 10,
+      used: Math.round((seconds / 60) * 10) / 10,
       limit: ent.plan.monthlyMinutes,
       unit: "minutes" as const,
     };

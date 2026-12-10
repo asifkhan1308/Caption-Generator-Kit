@@ -47,3 +47,8 @@ button:disabled { opacity: .45; cursor: default; }
 .cap button { background: none; color: var(--muted); padding: 0; font-size: 14px; }
 .cap button:hover { color: var(--err); }
 footer { margin-top: 4px; text-align: center; }
+.support { border-color: rgba(255,55,95,.45); text-align: center; }
+.support summary { color: #ff375f; text-align: left; }
+.support img { display: block; width: 160px; height: 160px; object-fit: contain; margin: 8px auto; background: #fff; padding: 8px; border-radius: 10px; }
+.support img[hidden], .support [hidden] { display: none; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; user-select: text; }

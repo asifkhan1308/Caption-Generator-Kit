@@ -127,6 +127,41 @@ const fmt = (t: number) => {
   return `${m}:${s}`;
 };
 
+// ---------- Support the developer ----------
+
+function openExternal(url: string) {
+  const cep = (window as any).cep;
+  if (cep?.util?.openURLInDefaultBrowser) cep.util.openURLInDefaultBrowser(url);
+  else window.open(url, "_blank");
+}
+
+function renderSupport(cfg: any) {
+  const s = cfg?.support;
+  const box = $("support");
+  if (!s || !(s.qrUrl || s.upiId || s.link)) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  $("support-msg").textContent = s.message;
+  const img = $("support-qr") as HTMLImageElement;
+  img.hidden = !s.qrUrl;
+  if (s.qrUrl) img.src = /^https?:/i.test(s.qrUrl) ? s.qrUrl : serverUrl() + s.qrUrl;
+  const upi = $("support-upi");
+  upi.hidden = !s.upiId;
+  upi.textContent = s.upiId ? `UPI: ${s.upiId}` : "";
+  const link = $("support-link") as HTMLButtonElement;
+  link.hidden = !s.link;
+  link.textContent = s.linkLabel || "Support on the web";
+  link.onclick = () => openExternal(s.link);
+  // Open the card once per day so people see it without it nagging.
+  const today = new Date().toISOString().slice(0, 10);
+  if (store.get("supportSeen") !== today) {
+    (box as HTMLDetailsElement).open = true;
+    store.set("supportSeen", today);
+  }
+}
+
 // ---------- Account ----------
 
 async function refreshAccount() {
@@ -135,9 +170,17 @@ async function refreshAccount() {
     [config, account] = await Promise.all([api("/api/config"), api("/api/me", { headers: headers() })]);
     const u = account.usage;
     const isPro = account.plan.id === "pro";
-    badge.textContent = `${isPro ? "Pro" : "Free"} · ${u.used}/${u.limit}${u.unit === "minutes" ? " min" : " today"}`;
-    badge.className = "badge" + (isPro ? " pro" : "");
-    setStatus("account-msg", account.licenseError || (isPro ? "Pro license active." : "Free plan: transcription only. Creating layers needs Pro."), account.licenseError ? "error" : isPro ? "ok" : "");
+    const free = !!account.plan.everythingFree;
+    badge.textContent = `${free ? "Free" : isPro ? "Pro" : "Free"} · ${u.used}/${u.limit}${u.unit === "minutes" ? " min" : " today"}`;
+    badge.className = "badge" + (isPro && !free ? " pro" : "");
+    setStatus(
+      "account-msg",
+      account.licenseError ||
+        (free ? "Everything is free. No license needed." : isPro ? "Pro license active." : "Free plan: transcription only. Creating layers needs Pro."),
+      account.licenseError ? "error" : isPro ? "ok" : ""
+    );
+    renderSupport(config);
+    document.querySelectorAll<HTMLElement>("span.pro").forEach((el) => (el.hidden = free));
 
     const gem = document.querySelector<HTMLInputElement>('input[name=engine][value=gemini]')!;
     gem.disabled = !config.cloudTranscription;

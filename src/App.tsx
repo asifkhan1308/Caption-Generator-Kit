@@ -7,7 +7,9 @@ import StyleSidebar from "./components/StyleSidebar";
 import VideoCanvasPreview from "./components/VideoCanvasPreview";
 import CaptionsEditor from "./components/CaptionsEditor";
 import UpgradeModal from "./components/UpgradeModal";
-import { authHeaders, useAccount, useAppConfig } from "./lib/account";
+import SupportModal from "./components/SupportModal";
+import AdSlot from "./components/AdSlot";
+import { authHeaders, hasSupport, useAccount, useAppConfig } from "./lib/account";
 import {
   Upload,
   Download,
@@ -20,6 +22,7 @@ import {
   Lock,
   Clapperboard,
   Sparkles,
+  Heart,
   Cpu,
   Cloud,
 } from "lucide-react";
@@ -98,6 +101,8 @@ export default function App() {
   const appConfig = useAppConfig();
   const { account, refresh: refreshAccount, isPro } = useAccount();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [thanksOpen, setThanksOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const engine: "local" | "cloud" = enginePref === "cloud" && appConfig?.cloudTranscription ? "cloud" : "local";
   const chooseEngine = (e: "local" | "cloud") => {
@@ -328,6 +333,7 @@ export default function App() {
 
         setIsExporting(false);
         setExportProgress(100);
+        setThanksOpen(true);
       };
 
       recorder.start();
@@ -583,7 +589,19 @@ export default function App() {
 
           {/* Zone 3: Plan status + Primary Action CTA */}
           <div className="flex items-center gap-3 shrink-0">
-            {account && (
+            {appConfig?.freeMode && hasSupport(appConfig.support) && (
+              <button
+                type="button"
+                onClick={() => setSupportOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[#FF375F]/40 text-[#FF375F] hover:bg-[#FF375F]/10 transition cursor-pointer"
+                title="This tool is free. Support the developer"
+                id="header-support-btn"
+              >
+                <Heart className="w-3.5 h-3.5" fill="currentColor" />
+                Support
+              </button>
+            )}
+            {account && !appConfig?.freeMode && (
               <button
                 type="button"
                 onClick={() => openUpgrade()}
@@ -1072,6 +1090,8 @@ export default function App() {
                 </button>
               </div>
 
+              <AdSlot placement="sidebar" onSupport={() => setSupportOpen(true)} />
+
               {/* Standalone Subtitle Files */}
               <div className="space-y-2.5">
                 <span className="text-xs font-medium text-[#86868B] block">
@@ -1157,7 +1177,42 @@ export default function App() {
             </div>
           )}
         </div>
+        <AdSlot placement="banner" onSupport={() => setSupportOpen(true)} className="mt-6" />
       </main>
+
+      <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />
+
+      {thanksOpen && appConfig?.freeMode && hasSupport(appConfig.support) && !isExporting && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-40 max-w-xs bg-[#1C1C1E] border border-white/[0.1] rounded-2xl p-4 shadow-2xl"
+          id="thanks-toast"
+        >
+          <p className="text-sm font-semibold text-[#F5F5F7]">Your video is ready 🎉</p>
+          <p className="mt-1 text-xs text-[#86868B] leading-relaxed">
+            Caption Studio is free for everyone. If it saved you time, a small tip to the developer keeps it free.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setThanksOpen(false);
+                setSupportOpen(true);
+              }}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#FF375F] hover:bg-[#E0304F] text-white text-xs font-medium cursor-pointer"
+            >
+              <Heart className="w-3.5 h-3.5" fill="currentColor" /> Support
+            </button>
+            <button
+              type="button"
+              onClick={() => setThanksOpen(false)}
+              className="px-3 py-2 rounded-lg bg-[#2C2C2E] hover:bg-[#3A3A3C] text-xs text-[#86868B] cursor-pointer"
+            >
+              Later
+            </button>
+          </div>
+        </div>
+      )}
 
       <UpgradeModal
         open={upgradeOpen}

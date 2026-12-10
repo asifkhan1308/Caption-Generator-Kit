@@ -11,7 +11,7 @@
 
 Both run on **free speech recognition (Whisper)** out of the box, so no API key and no per-minute bill. **Gemini** can be switched on as a second option, and is better for Hinglish and for translating into 40+ languages.
 
-You make money with **free and Pro plans**. Free users get 3 captions a day with a watermark; Pro unlocks the rest. You sell Pro license keys through Stripe (built in) or any store (Gumroad, Lemon Squeezy, …).
+**It's free for everyone by default.** Every feature is unlocked with no watermark and no sign-up, and the site makes money from **ads** (Google AdSense or a direct sponsor) and a **"Support the developer"** button that shows your payment QR code. If you'd rather sell it, set `FREE_MODE=false` to switch to free and Pro plans with license keys sold through Stripe or any store.
 
 ---
 
@@ -55,7 +55,23 @@ Gemini always shows in the engine switch; it's greyed out ("Not enabled") until 
 
 ---
 
-## 3. Plans (what free vs Pro get)
+## 3. Making money: free mode, ads and support
+
+Free mode is on by default (`FREE_MODE=true`). Everyone gets every feature, including After Effects export, with no watermark. Each visitor gets 600 transcription minutes a month (`FREE_MODE_MONTHLY_MINUTES`) so nobody can overload your server.
+
+**Support the developer (your QR code):**
+1. Save your payment QR image as `public/support-qr.png` (`.jpg`, `.webp` and `.svg` work too).
+2. Optionally set `SUPPORT_UPI_ID`, `SUPPORT_LINK_URL` (Buy Me a Coffee, PayPal, Ko-fi…) and `SUPPORT_MESSAGE` in `.env`.
+3. Restart. A ❤ **Support** button appears in the studio header, landing page and footer, and in the AE plugin. After each video render, a small "Your video is ready" note asks for support. The default message says the tool is kept free and that support keeps it that way.
+
+**Ads**, in three spots: a banner on the landing page and under the studio, a box in the Export panel, and one shown while a video renders.
+- **Google AdSense:** sign up at adsense.google.com, add your site, then set `ADSENSE_CLIENT=ca-pub-…`. The server publishes `/ads.txt` for you. Ad-unit ids (`ADSENSE_SLOT_BANNER`, `_SIDEBAR`, `_EXPORT`) are optional; without them AdSense picks sizes automatically. Ads appear once Google approves the site.
+- **A direct sponsor:** set `SPONSOR_IMAGE_URL` and `SPONSOR_LINK_URL` to show their banner (used when AdSense isn't set).
+- With neither, those spots show a small "This tool is free, support the developer" card instead (or nothing if support isn't set up).
+
+The After Effects plugin doesn't show ads; it shows the support card instead.
+
+## 3b. Plans (only when `FREE_MODE=false`)
 
 | | Free | Pro ($12/mo by default) |
 |---|---|---|
@@ -161,6 +177,10 @@ Everything is optional. Copy `.env.example` to `.env` and uncomment what you nee
 | `PRO_MONTHLY_MINUTES`, `PRO_MAX_CLIP_SECONDS`, `PRO_PRICE_LABEL` | Pro plan limits and price shown (default 600, 900, "$12/mo") |
 | `SERVER_WHISPER` | `false` turns off server-side Whisper (the AE plugin then needs Gemini) |
 | `GEMINI_MODELS` | Gemini models to try in order |
+| `FREE_MODE`, `FREE_MODE_MONTHLY_MINUTES` | Everything free (default on) and the per-visitor monthly minutes |
+| `ADSENSE_CLIENT`, `ADSENSE_SLOT_*` | Google AdSense ads |
+| `SPONSOR_IMAGE_URL`, `SPONSOR_LINK_URL`, `SPONSOR_LABEL` | A direct sponsor banner |
+| `SUPPORT_QR_URL`, `SUPPORT_UPI_ID`, `SUPPORT_LINK_URL`, `SUPPORT_LINK_LABEL`, `SUPPORT_NAME`, `SUPPORT_MESSAGE` | The "Support the developer" card (or drop your QR at `public/support-qr.png`) |
 
 ---
 
@@ -181,7 +201,7 @@ Everything is optional. Copy `.env.example` to `.env` and uncomment what you nee
 ## For developers
 
 ```bash
-npm test             # 40 tests: metering, caption grouping, AE script in a mock After Effects
+npm test             # 45 tests: free mode, ads & support settings, metering, caption grouping, AE script in a mock After Effects
                      # (every style × animation × exit, sound-effect files byte-for-byte),
                      # sound synthesis, plugin audio decoding vs ffmpeg, plugin render logic
 npm run lint         # TypeScript check
