@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { CaptionItem, PresetStyle, VideoMetadata } from "../types";
 import { Play, Pause, Loader2, RefreshCw } from "lucide-react";
+import { isHighlighted } from "../../shared/afterEffects";
+import { sfxFires } from "../../shared/sfx";
+import { playSfx, resumeAudio } from "../lib/audioEngine";
 
 interface VideoCanvasPreviewProps {
   videoFile: File | null;
@@ -43,6 +46,7 @@ export default function VideoCanvasPreview({
   const [loadingMsg, setLoadingMsg] = useState("Loading video player...");
   const [resolvedVideoSrc, setResolvedVideoSrc] = useState<string>("");
   const animationFrameRef = useRef<number | null>(null);
+  const lastSfxTimeRef = useRef(0);
 
   // Sync refs so parent can access
   useEffect(() => {
@@ -189,6 +193,19 @@ export default function VideoCanvasPreview({
         setCurrentTime(time);
       }
 
+      // Caption sound effects: fire once as playback crosses a caption's
+      // start. Seeks and paused frames never trigger.
+      const lastT = lastSfxTimeRef.current;
+      lastSfxTimeRef.current = time;
+      if (!video.paused && style.sfxType && style.sfxType !== "none" && time > lastT && time - lastT < 0.5) {
+        const from = lastT <= 0.01 ? -1 : lastT;
+        for (const c of captions) {
+          if (c.start >= from && c.start < time && sfxFires(style, isHighlighted(c.text, style.highlightTriggerWords))) {
+            playSfx(style.sfxType, style.sfxVolume ?? 0.6);
+          }
+        }
+      }
+
       const activeCaption = captions.find(
         (c) => time >= c.start && time <= c.end
       );
@@ -264,10 +281,11 @@ export default function VideoCanvasPreview({
         // Entrance normalized progression (0 to 1)
         const tIn = Math.min(1, elapsed / animDuration);
 
-        // Exit normalized factor (last 0.14s of caption)
+        // Exit normalized factor (1 -> 0 over the caption's last moments)
         let exitFactor = 1.0;
-        if (style.exitTransition && remaining < 0.14) {
-          exitFactor = Math.max(0, remaining / 0.14);
+        const exitDur = Math.max(0.05, Math.min(0.18, (activeCaption.end - activeCaption.start) / 4));
+        if (style.exitTransition && remaining < exitDur) {
+          exitFactor = Math.max(0, remaining / exitDur);
         }
 
         let textToRender = fullText;
@@ -279,6 +297,12 @@ export default function VideoCanvasPreview({
         let animBlurPx = 0;
         let animAlpha = 1.0;
         let dynamicShadowBlur = style.shadowBlur;
+        let rgbSplitPx = 0; // chromatic offset used by the glitch animation
+        const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
+        const easeOutBack = (x: number) => {
+          const c1 = 1.70158;
+          return 1 + (c1 + 1) * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+        };
 
         switch (animType) {
           case "pop": {
@@ -372,6 +396,77 @@ export default function VideoCanvasPreview({
             }
             break;
           }
+          case "slam": {
+            // Drops in from huge, hits, squashes, settles.
+            if (tIn < 1) {
+              const fall = Math.min(1, tIn / 0.65);
+              if (tIn < 0.65) {
+                scaleX = scaleY = 2.4 - 1.4 * fall * fall;
+              } else {
+                const squash = Math.sin((Math.PI * (tIn - 0.65)) / 0.35);
+                scaleX = 1 + 0.1 * squash;
+                scaleY = 1 - 0.14 * squash;
+                animOffsetY = Math.sin(elapsed * 95) * fontSizeInPx * 0.04 * (1 - tIn);
+              }
+              animAlpha = Math.min(1, tIn * 4);
+            }
+            break;
+          }
+          case "shake": {
+            const shakeFor = animDuration * 2;
+            animAlpha = Math.min(1, tIn * 4);
+            if (elapsed < shakeFor) {
+              const decay = 1 - elapsed / shakeFor;
+              const amp = fontSizeInPx * 0.09 * decay;
+              animOffsetX = Math.sin(elapsed * 92) * amp;
+              animOffsetY = Math.cos(elapsed * 71) * amp * 0.6;
+              animRotationDeg = Math.sin(elapsed * 63) * 3.5 * decay;
+            }
+            break;
+          }
+          case "flip": {
+            if (tIn < 1) {
+              scaleY = Math.max(0.02, easeOutBack(tIn));
+              animAlpha = Math.min(1, tIn * 2.5);
+            }
+            break;
+          }
+          case "spin-in": {
+            const e = easeOutCubic(tIn);
+            animRotationDeg = -(1 - e) * 180;
+            scaleX = scaleY = 0.3 + 0.7 * e;
+            animAlpha = e;
+            break;
+          }
+          case "slide-left":
+          case "slide-right": {
+            const e = easeOutCubic(tIn);
+            const dir = animType === "slide-left" ? 1 : -1;
+            animOffsetX = dir * (1 - e) * (cw * 0.12);
+            animAlpha = e;
+            break;
+          }
+          case "glitch": {
+            if (tIn < 1) {
+              const step = Math.floor(elapsed * 40);
+              const r = Math.abs(Math.sin(step * 12.9898 + 78.233) * 43758.5453) % 1;
+              const k = 1 - tIn;
+              animOffsetX = (r - 0.5) * fontSizeInPx * 0.6 * k;
+              animOffsetY = (((r * 7) % 1) - 0.5) * fontSizeInPx * 0.12 * k;
+              rgbSplitPx = fontSizeInPx * 0.09 * k;
+              animAlpha = r > 0.18 ? 1 : 0.35;
+            }
+            break;
+          }
+          case "elastic": {
+            if (tIn < 1) {
+              const c4 = (2 * Math.PI) / 3;
+              const el = tIn === 0 ? 0 : Math.pow(2, -10 * tIn) * Math.sin((tIn * 10 - 0.75) * c4) + 1;
+              scaleX = scaleY = 0.2 + 0.8 * el;
+              animAlpha = Math.min(1, tIn * 3);
+            }
+            break;
+          }
           case "none":
           default:
             scaleX = scaleY = 1.0;
@@ -379,12 +474,32 @@ export default function VideoCanvasPreview({
             break;
         }
 
-        // Apply exit transition (smoothly shrink & fade out)
+        // Apply exit transition
         if (exitFactor < 1.0) {
-          scaleX *= 0.85 + 0.15 * exitFactor;
-          scaleY *= 0.85 + 0.15 * exitFactor;
+          const k = 1 - exitFactor;
           animAlpha *= exitFactor;
-          animOffsetY -= (1 - exitFactor) * (fontSizeInPx * 0.15);
+          switch (style.exitType || "shrink") {
+            case "fade":
+              break;
+            case "slide-down":
+              animOffsetY += k * fontSizeInPx * 0.6;
+              break;
+            case "blur":
+              animBlurPx += k * 10;
+              scaleX *= 1 + 0.06 * k;
+              scaleY *= 1 + 0.06 * k;
+              break;
+            case "pop-out":
+              scaleX *= 1 + 0.35 * k;
+              scaleY *= 1 + 0.35 * k;
+              break;
+            case "shrink":
+            default:
+              scaleX *= 0.85 + 0.15 * exitFactor;
+              scaleY *= 0.85 + 0.15 * exitFactor;
+              animOffsetY -= k * (fontSizeInPx * 0.15);
+              break;
+          }
         }
 
         const totalRotationRad = (((style.rotation ?? 0) + animRotationDeg) * Math.PI) / 180;
@@ -481,6 +596,18 @@ export default function VideoCanvasPreview({
           ctx.fillStyle = style.textColor;
         }
 
+        // Glitch: offset red / cyan copies behind the main fill
+        if (rgbSplitPx > 0.5) {
+          ctx.save();
+          ctx.shadowColor = "transparent";
+          ctx.globalAlpha *= 0.85;
+          ctx.fillStyle = "#FF2A55";
+          ctx.fillText(textToRender, centerX - rgbSplitPx, centerY);
+          ctx.fillStyle = "#00E5FF";
+          ctx.fillText(textToRender, centerX + rgbSplitPx, centerY);
+          ctx.restore();
+        }
+
         ctx.fillText(textToRender, centerX, centerY);
         ctx.restore(); // Drop shadow save
         ctx.restore(); // Subtitle transform save
@@ -521,6 +648,7 @@ export default function VideoCanvasPreview({
       video.pause();
       setIsPlaying(false);
     } else {
+      void resumeAudio();
       video.play().catch(console.error);
       setIsPlaying(true);
     }

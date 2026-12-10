@@ -19,7 +19,21 @@ export type AnimationType =
   | "blur-reveal"
   | "whip-pan"
   | "swing"
+  | "slam"
+  | "shake"
+  | "flip"
+  | "spin-in"
+  | "slide-left"
+  | "slide-right"
+  | "glitch"
+  | "elastic"
   | "none";
+
+/** How a caption leaves the screen when exitTransition is on. */
+export type ExitType = "shrink" | "fade" | "slide-down" | "blur" | "pop-out";
+
+export type { SfxType } from "../shared/sfx";
+import type { SfxType } from "../shared/sfx";
 
 export interface PresetStyle {
   id: string;
@@ -53,6 +67,12 @@ export interface PresetStyle {
   animationType: AnimationType;
   animationDuration: number; // in seconds (e.g., 0.18s to 0.40s)
   exitTransition: boolean; // whether to smoothly shrink/fade before end
+  exitType?: ExitType; // default "shrink"
+  // Sound effects (played in preview, mixed into video exports, added as
+  // audio layers in After Effects)
+  sfxType?: SfxType; // default "none"
+  sfxVolume?: number; // 0 to 1, default 0.6
+  sfxMode?: "every" | "keywords"; // every caption, or only highlighted ones
 }
 
 export interface VideoMetadata {

@@ -7,6 +7,8 @@
  * (Pro) → run it inside After Effects.
  */
 import { DEFAULT_PRESETS } from "../../src/constants/presets";
+import { ANIMATION_OPTIONS, EXIT_OPTIONS } from "../../src/constants/motion";
+import { SFX_OPTIONS } from "../../shared/sfx";
 import { TARGET_LANGUAGES } from "../../src/constants/languages";
 import { SPOKEN_LANGUAGES } from "../../src/lib/spokenLanguages";
 import type { PresetStyle } from "../../src/types";
@@ -15,21 +17,6 @@ import { decodeAudioFile, encodeWav16, resample, toBase64 } from "./audio";
 declare const __DEFAULT_SERVER_URL__: string;
 
 type Caption = { text: string; start: number; end: number };
-
-const ANIMATIONS: [PresetStyle["animationType"], string][] = [
-  ["pop", "Spring Pop"],
-  ["bounce", "Bounce Drop"],
-  ["slide-up", "Smooth Rise"],
-  ["slide-down", "Slide Down"],
-  ["fade-scale", "Dissolve Scale"],
-  ["blur-reveal", "Blur Reveal"],
-  ["pulse-glow", "Luminous Pulse"],
-  ["kinetic-zoom", "Kinetic Snap"],
-  ["typewriter", "Typewriter"],
-  ["whip-pan", "Whip Pan"],
-  ["swing", "Pendulum Swing"],
-  ["none", "Direct Cut"],
-];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -303,6 +290,9 @@ function currentStyle(): PresetStyle {
   return {
     ...preset,
     animationType: ($("animation") as HTMLSelectElement).value as PresetStyle["animationType"],
+    exitTransition: ($("exit") as HTMLSelectElement).value !== "off",
+    exitType: (($("exit") as HTMLSelectElement).value === "off" ? preset.exitType : ($("exit") as HTMLSelectElement).value) as PresetStyle["exitType"],
+    sfxType: ($("sfx") as HTMLSelectElement).value as PresetStyle["sfxType"],
     yOffset: Number(($("y-offset") as HTMLInputElement).value),
     ...(textCase ? { textCase: textCase as PresetStyle["textCase"] } : {}),
   };
@@ -331,7 +321,8 @@ async function createLayers() {
     });
     const result = await evalHost(script);
     if (result.startsWith("ok:")) {
-      setStatus("create-msg", `Added ${result.slice(3)} caption layers to "${comp.name}".`, "ok");
+      const [count, note] = result.slice(3).split("|");
+      setStatus("create-msg", `Added ${count} caption layers to "${comp.name}".${note ? ` ${note[0].toUpperCase()}${note.slice(1)}.` : ""}`, note && /skipped/.test(note) ? "error" : "ok");
     } else {
       throw new Error(result.replace(/^error:/, "") || "After Effects didn't create the layers.");
     }
@@ -373,7 +364,13 @@ function init() {
   fillSelect("preset", DEFAULT_PRESETS.map((p) => [p.id, p.name]), store.get("preset", DEFAULT_PRESETS[0].id));
   const applyPresetDefaults = () => {
     const p = DEFAULT_PRESETS.find((x) => x.id === ($("preset") as HTMLSelectElement).value) || DEFAULT_PRESETS[0];
-    fillSelect("animation", ANIMATIONS.map(([v, l]) => [v, l]), p.animationType);
+    fillSelect("animation", ANIMATION_OPTIONS.map((a) => [a.value, a.label]), p.animationType);
+    fillSelect(
+      "exit",
+      [["off", "None"], ...EXIT_OPTIONS.map((e): [string, string] => [e.value, e.label])],
+      p.exitTransition ? p.exitType || "shrink" : "off"
+    );
+    fillSelect("sfx", SFX_OPTIONS.map((o) => [o.value, o.label]), p.sfxType || "none");
     ($("y-offset") as HTMLInputElement).value = String(p.yOffset);
   };
   applyPresetDefaults();
