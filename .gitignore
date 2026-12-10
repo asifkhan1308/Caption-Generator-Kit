@@ -9,3 +9,4 @@ coverage/
 data/
 ae-plugin/*.zip
 ae-plugin/.zip-stage/
+.vercel/

@@ -35,7 +35,9 @@ interface DB {
   usage: Record<string, UsageBucket>;
 }
 
-const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
+// On Vercel only /tmp is writable (and it is per-instance, so counters reset).
+const DATA_DIR =
+  process.env.DATA_DIR || (process.env.VERCEL ? "/tmp/caption-studio-data" : path.join(process.cwd(), "data"));
 const DB_FILE = path.join(DATA_DIR, "db.json");
 
 let db: DB | null = null;
