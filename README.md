@@ -65,7 +65,7 @@ Free mode is on by default (`FREE_MODE=true`). Everyone gets every feature, incl
 3. Restart. A ❤ **Support** button appears in the studio header, landing page and footer, and in the AE plugin. After each video render, a small "Your video is ready" note asks for support. The default message says the tool is kept free and that support keeps it that way.
 
 **Ads**, in three spots: a banner on the landing page and under the studio, a box in the Export panel, and one shown while a video renders.
-- **Google AdSense:** sign up at adsense.google.com, add your site, then set `ADSENSE_CLIENT=ca-pub-…`. The server publishes `/ads.txt` for you. Ad-unit ids (`ADSENSE_SLOT_BANNER`, `_SIDEBAR`, `_EXPORT`) are optional; without them AdSense picks sizes automatically. Ads appear once Google approves the site.
+- **Google AdSense:** already set up with your publisher ID `ca-pub-1961648443244773`. The server puts the AdSense verification tag and script in every page's `<head>` and publishes `/ads.txt`, so AdSense's "verify site" step passes as soon as the site is live. Ads start showing once Google approves the site. `ADSENSE_CLIENT` overrides the ID, and `ADSENSE_CLIENT=""` turns ads off. Ad-unit ids (`ADSENSE_SLOT_BANNER`, `_SIDEBAR`, `_EXPORT`) are optional; without them AdSense picks sizes automatically.
 - **A direct sponsor:** set `SPONSOR_IMAGE_URL` and `SPONSOR_LINK_URL` to show their banner (used when AdSense isn't set).
 - With neither, those spots show a small "This tool is free, support the developer" card instead (or nothing if support isn't set up).
 
@@ -201,7 +201,7 @@ Everything is optional. Copy `.env.example` to `.env` and uncomment what you nee
 ## For developers
 
 ```bash
-npm test             # 45 tests: free mode, ads & support settings, metering, caption grouping, AE script in a mock After Effects
+npm test             # 46 tests: free mode, ads & support settings, metering, caption grouping, AE script in a mock After Effects
                      # (every style × animation × exit, sound-effect files byte-for-byte),
                      # sound synthesis, plugin audio decoding vs ffmpeg, plugin render logic
 npm run lint         # TypeScript check

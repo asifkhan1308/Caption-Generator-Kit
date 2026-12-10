@@ -30,8 +30,11 @@ export interface SupportConfig {
   message: string;
 }
 
+/** The developer's AdSense publisher id; ADSENSE_CLIENT overrides it ("" turns ads off). */
+const DEFAULT_ADSENSE_CLIENT = "ca-pub-1961648443244773";
+
 export function adsConfig(): AdsConfig {
-  const client = clean(process.env.ADSENSE_CLIENT, 40);
+  const client = clean(process.env.ADSENSE_CLIENT ?? DEFAULT_ADSENSE_CLIENT, 40);
   const image = httpUrl(process.env.SPONSOR_IMAGE_URL);
   const link = httpUrl(process.env.SPONSOR_LINK_URL);
   return {
@@ -80,4 +83,17 @@ export function supportConfig(roots: string[]): SupportConfig {
 export function adsTxt(): string | null {
   const c = adsConfig().adsenseClient;
   return c ? `google.com, ${c.replace(/^ca-/, "")}, DIRECT, f08c47fec0942fa0\n` : null;
+}
+
+/**
+ * Tags AdSense looks for in the page <head> when it verifies the site:
+ * the account meta tag and the AdSense script.
+ */
+export function adsenseHeadTags(): string {
+  const c = adsConfig().adsenseClient;
+  if (!c) return "";
+  return (
+    `<meta name="google-adsense-account" content="${c}">\n` +
+    `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${c}" crossorigin="anonymous"></script>\n`
+  );
 }
