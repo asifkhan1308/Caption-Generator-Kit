@@ -1,11 +1,20 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+import {adsenseHeadTags} from './server/monetization';
+
+// Bakes the AdSense verification meta tag and script into index.html, so the
+// static build (e.g. on Vercel) carries them without the Node server.
+const adsenseHead = (): Plugin => ({
+  name: 'adsense-head',
+  apply: 'build',
+  transformIndexHtml: (html) => html.replace('</head>', adsenseHeadTags() + '</head>'),
+});
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), adsenseHead()],
     // The on-device speech engine runs in an ES-module Web Worker.
     worker: { format: 'es' as const },
     optimizeDeps: { exclude: ['@huggingface/transformers'] },

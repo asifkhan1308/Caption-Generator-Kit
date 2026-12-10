@@ -1,6 +1,5 @@
 import express from "express";
 import path from "path";
-import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import crypto from "crypto";
@@ -57,6 +56,9 @@ app.use("/api", (req, res, next) => {
 });
 
 function serverWhisperEnabled() {
+  // Vercel functions are too small for the Whisper runtime (~550 MB), so it is
+  // off there unless explicitly forced on.
+  if (process.env.VERCEL) return process.env.SERVER_WHISPER === "true";
   return process.env.SERVER_WHISPER !== "false";
 }
 
@@ -494,6 +496,7 @@ const isProduction = process.env.NODE_ENV === "production" || process.argv.inclu
 async function startServer() {
   // Vite integration for dev server
   if (!isProduction) {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
@@ -504,8 +507,11 @@ async function startServer() {
     // Serve production static assets
     const distPath = path.join(process.cwd(), "dist");
     // index.html gets the AdSense verification tags in <head>.
-    const indexHtml = () =>
-      fs.readFileSync(path.join(distPath, "index.html"), "utf8").replace("</head>", adsenseHeadTags() + "</head>");
+    const indexHtml = () => {
+      const html = fs.readFileSync(path.join(distPath, "index.html"), "utf8");
+      // The build already adds the tags; only inject them for older builds.
+      return html.includes("google-adsense-account") ? html : html.replace("</head>", adsenseHeadTags() + "</head>");
+    };
     app.get(["/", "/index.html"], (_req, res) => res.type("html").send(indexHtml()));
     app.use(express.static(distPath, { index: false }));
     // Files dropped into public/ after the build (e.g. support-qr.png) are
@@ -522,6 +528,12 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error("Failed to start server:", err);
-});
+// On Vercel the app is exported to a serverless function (api/index.ts) and
+// the static site is served from dist/ by Vercel's CDN.
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error("Failed to start server:", err);
+  });
+}
+
+export default app;

@@ -128,6 +128,16 @@ Every number and the price label can be changed in `.env` (see `.env.example`).
 
 ---
 
+## 4b. Hosting on Vercel
+
+The repo deploys to Vercel as-is: import it in Vercel (or push to a linked repo) and it builds with `npm run build:vercel` (set in `vercel.json`). That produces the static site plus one small API function.
+
+- **Website:** works fully. Captions run on-device in the visitor's browser, and ads, support and the AE script export all work.
+- **AdSense:** `index.html` already carries your verification tag, and `/ads.txt` is served.
+- **After Effects plugin:** server-side Whisper is too big for a Vercel function, so it is off there. Point the plugin at Vercel only if you set `GEMINI_API_KEY` in Vercel and pick Gemini in the panel; otherwise run the server elsewhere (`npm start` on any VPS) for the plugin.
+- **Data:** Vercel has no lasting disk, so fair-use counters and license keys live in `/tmp` and reset now and then. That is fine in free mode; for paid plans, host with a real disk (`DATA_DIR`).
+- **Upload size:** Vercel caps requests at 4.5 MB, which limits Gemini uploads to a few minutes of audio.
+
 ## 5. The After Effects plugin
 
 **Using it** (*Window › Extensions › Caption Studio Pro*):
