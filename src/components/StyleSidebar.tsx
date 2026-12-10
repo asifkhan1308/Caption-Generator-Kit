@@ -1,5 +1,8 @@
 import React, { useState } from "react";
-import { PresetStyle, TextCaseType, AnimationType } from "../types";
+import { PresetStyle, TextCaseType } from "../types";
+import { ANIMATION_OPTIONS, EXIT_OPTIONS } from "../constants/motion";
+import { SFX_OPTIONS } from "../../shared/sfx";
+import { playSfx, resumeAudio } from "../lib/audioEngine";
 import { DEFAULT_PRESETS } from "../constants/presets";
 import {
   UploadCloud,
@@ -17,33 +20,14 @@ interface StyleSidebarProps {
   isExporting: boolean;
 }
 
-const ANIMATION_OPTIONS: {
-  value: AnimationType;
-  label: string;
-  desc: string;
-}[] = [
-  { value: "pop", label: "Spring Pop", desc: "Elastic spring overshoot" },
-  { value: "bounce", label: "Bounce Drop", desc: "Multi-stage rebound" },
-  { value: "slide-up", label: "Smooth Rise", desc: "Upward cubic ease-out" },
-  { value: "slide-down", label: "Slide Down", desc: "Top-down smooth drop" },
-  { value: "fade-scale", label: "Dissolve Scale", desc: "Cinematic zoom & fade" },
-  { value: "blur-reveal", label: "Blur Reveal", desc: "Apple Keynote focus pull" },
-  { value: "pulse-glow", label: "Luminous Pulse", desc: "Oscillating aura wave" },
-  { value: "kinetic-zoom", label: "Kinetic Snap", desc: "1.45× beat impact" },
-  { value: "typewriter", label: "Typewriter", desc: "Progressive character reveal" },
-  { value: "whip-pan", label: "Whip Pan", desc: "High-velocity horizontal slide" },
-  { value: "swing", label: "Pendulum Swing", desc: "Damped rotation settle" },
-  { value: "none", label: "Direct Cut", desc: "Instant frame switch" },
-];
-
 const FONTS_LIST = [
   { value: '"Impact", "Arial Black", sans-serif', label: "Impact Heavy" },
-  { value: '"Plus Jakarta Sans", -apple-system, sans-serif', label: "SF Pro / Jakarta Sans" },
+  { value: '"Plus Jakarta Sans", -apple-system, sans-serif', label: "Jakarta Sans / System" },
   { value: '"Trebuchet MS", "Outfit", sans-serif', label: "Geometric Rounded" },
   { value: '"Arial Black", sans-serif', label: "Display Black" },
   { value: '"Georgia", "Times New Roman", serif', label: "Editorial Serif" },
   { value: '"Verdana", Geneva, sans-serif', label: "Wide Grotesque" },
-  { value: '"JetBrains Mono", "Courier New", monospace', label: "SF Mono / Technical" },
+  { value: '"JetBrains Mono", "Courier New", monospace', label: "Mono / Technical" },
 ];
 
 export default function StyleSidebar({
@@ -278,10 +262,10 @@ export default function StyleSidebar({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <span className="text-xs font-medium text-[#F5F5F7] block">
-                      Smooth Exit Dissolve
+                      Exit Transition
                     </span>
                     <span className="text-[11px] text-[#86868B]">
-                      Fade and scale out before next spoken phrase
+                      Animate each caption out before the next one
                     </span>
                   </div>
                   <button
@@ -302,6 +286,109 @@ export default function StyleSidebar({
                     />
                   </button>
                 </div>
+
+                {currentStyle.exitTransition && (
+                  <div className="flex flex-wrap gap-1.5" id="exit-type-options">
+                    {EXIT_OPTIONS.map((opt) => {
+                      const selected = (currentStyle.exitType || "shrink") === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => updateStyleParam("exitType", opt.value)}
+                          disabled={isExporting}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer disabled:opacity-40 ${
+                            selected
+                              ? "bg-[#30D158]/15 border-[#30D158] text-[#F5F5F7]"
+                              : "bg-[#1C1C1E] border-white/10 text-[#86868B] hover:text-[#F5F5F7]"
+                          }`}
+                          id={`exit-opt-${opt.value}`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Sound effects */}
+              <div className="bg-[#2C2C2E]/50 border border-white/[0.06] rounded-xl p-3.5 space-y-3">
+                <div>
+                  <span className="text-xs font-medium text-[#F5F5F7] block">Sound Effects</span>
+                  <span className="text-[11px] text-[#86868B]">
+                    Plays as each caption appears. Included in video exports and After Effects.
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5" id="sfx-options">
+                  {SFX_OPTIONS.map((opt) => {
+                    const selected = (currentStyle.sfxType || "none") === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={async () => {
+                          updateStyleParam("sfxType", opt.value);
+                          await resumeAudio();
+                          playSfx(opt.value, currentStyle.sfxVolume ?? 0.6);
+                        }}
+                        disabled={isExporting}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer disabled:opacity-40 ${
+                          selected
+                            ? "bg-[#0A84FF]/15 border-[#0A84FF] text-[#F5F5F7]"
+                            : "bg-[#1C1C1E] border-white/10 text-[#86868B] hover:text-[#F5F5F7]"
+                        }`}
+                        id={`sfx-opt-${opt.value}`}
+                      >
+                        {opt.value === "none" ? "Off" : opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {currentStyle.sfxType && currentStyle.sfxType !== "none" && (
+                  <>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-[#86868B]">Volume</label>
+                        <span className="text-xs font-mono tabular-nums text-[#86868B]">
+                          {Math.round((currentStyle.sfxVolume ?? 0.6) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.05}
+                        max={1}
+                        step={0.05}
+                        value={currentStyle.sfxVolume ?? 0.6}
+                        onChange={(e) => updateStyleParam("sfxVolume", parseFloat(e.target.value))}
+                        disabled={isExporting}
+                        className="w-full apple-slider cursor-pointer focus:outline-none"
+                        id="sfx-volume-slider"
+                      />
+                    </div>
+                    <div className="flex gap-1.5">
+                      {(["every", "keywords"] as const).map((mode) => {
+                        const selected = (currentStyle.sfxMode || "every") === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => updateStyleParam("sfxMode", mode)}
+                            disabled={isExporting}
+                            className={`flex-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                              selected
+                                ? "bg-[#0A84FF]/15 border-[#0A84FF] text-[#F5F5F7]"
+                                : "bg-[#1C1C1E] border-white/10 text-[#86868B] hover:text-[#F5F5F7]"
+                            }`}
+                            id={`sfx-mode-${mode}`}
+                          >
+                            {mode === "every" ? "Every caption" : "Highlight words only"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </>

@@ -6,7 +6,8 @@
 |---|---|---|
 | Who it's for | Anyone with a video | Motion designers in After Effects 2020+ |
 | What it does | Upload a video → captions → style → export | Transcribe the open comp → captions become native AE text layers |
-| Exports | MP4 video with burned-in captions, SRT, VTT, JSON, TXT, AE script | Animated text layers, added in one undo step |
+| Exports | MP4 video with burned-in captions and sound effects, SRT, VTT, JSON, TXT, AE script | Animated text layers and sound-effect layers, added in one undo step |
+| Styles | 16 presets · 20 entrance animations · 5 exit transitions · 6 sound effects | Same |
 
 Both run on **free speech recognition (Whisper)** out of the box, so no API key and no per-minute bill. **Gemini** can be switched on as a second option, and is better for Hinglish and for translating into 40+ languages.
 
@@ -117,9 +118,11 @@ Every number and the price label can be changed in `.env` (see `.env.example`).
 1. **Composition**: open a comp with audio.
 2. **Transcribe**: the panel renders the comp's audio, sends it to your server and returns word-timed captions. Pick Whisper (any language, optional translate-to-English) or Gemini.
 3. **Review**: fix any word, or delete a caption.
-4. **Create layers** (Pro): pick a style, animation, text case and height. Every caption becomes a styled, animated text layer, all in one undo step.
+4. **Create layers** (Pro): pick a style, animation, exit, sound effect, text case and height. Every caption becomes a styled, animated text layer, all in one undo step.
 
 Long captions shrink automatically to stay inside the frame. Fonts that aren't installed fall back to Arial.
+
+**Sound effects** are generated in code (no audio files to license). The plugin saves the chosen sound as a small WAV in a `Caption Studio SFX` folder next to your project (or in Documents if the project isn't saved), imports it once, and adds an audio layer at the start of each caption (or only captions with highlight words). This needs *Preferences › Scripting & Expressions › Allow Scripts to Write Files and Access Network*; if it's off, the captions are still created and the panel tells you how to turn it on.
 
 **Installing it yourself while testing** (without signing):
 1. Build the panel:
@@ -178,8 +181,9 @@ Everything is optional. Copy `.env.example` to `.env` and uncomment what you nee
 ## For developers
 
 ```bash
-npm test             # 30 tests: metering, caption grouping, AE script in a mock After Effects
-                     # (every style × animation), plugin audio decoding vs ffmpeg, plugin render logic
+npm test             # 40 tests: metering, caption grouping, AE script in a mock After Effects
+                     # (every style × animation × exit, sound-effect files byte-for-byte),
+                     # sound synthesis, plugin audio decoding vs ffmpeg, plugin render logic
 npm run lint         # TypeScript check
 npm run build        # website + server → dist/
 npm run build:plugin # AE panel → ae-plugin/dist/

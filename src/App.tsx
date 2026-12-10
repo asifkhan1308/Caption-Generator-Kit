@@ -24,6 +24,7 @@ import {
   Cloud,
 } from "lucide-react";
 import { TARGET_LANGUAGES } from "./constants/languages";
+import { attachMedia, resumeAudio } from "./lib/audioEngine";
 
 // Bundled with the app (public/demo.mp4) so the first screen never depends on a third-party CDN.
 const DEMO_VIDEO_URL = "/demo.mp4";
@@ -275,27 +276,14 @@ export default function App() {
     const chunks: BlobPart[] = [];
     const canvasStream = canvas.captureStream(30);
 
-    let combinedStream = canvasStream;
-    let audioContext: AudioContext | null = null;
-    let sourceNode: MediaElementAudioSourceNode | null = null;
-    let destNode: MediaStreamAudioDestinationNode | null = null;
-
-    try {
-      audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-      sourceNode = audioContext.createMediaElementSource(video);
-      destNode = audioContext.createMediaStreamDestination();
-
-      sourceNode.connect(destNode);
-      sourceNode.connect(audioContext.destination);
-
-      const tracks = [
-        ...canvasStream.getVideoTracks(),
-        ...destNode.stream.getAudioTracks(),
-      ];
-      combinedStream = new MediaStream(tracks);
-    } catch (err) {
-      console.warn("Could not capture audio stream from video element. Exporting video-only file.", err);
-    }
+    // The shared audio graph is created once and reused by every export:
+    // the video's sound and caption SFX both feed its recording stream.
+    await resumeAudio();
+    const audioStream = attachMedia(video);
+    const combinedStream = new MediaStream([
+      ...canvasStream.getVideoTracks(),
+      ...(audioStream ? audioStream.getAudioTracks() : []),
+    ]);
 
     // Prefer H.264 MP4 (what Instagram/TikTok/Shorts expect); Chrome 126+,
     // Edge and Safari can record it. Elsewhere (Firefox, Chromium builds
@@ -335,10 +323,8 @@ export default function App() {
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
 
-        if (sourceNode && destNode && audioContext) {
-          sourceNode.disconnect();
-          audioContext.close();
-        }
+        // Stop only the canvas track; the audio graph is kept for next time.
+        canvasStream.getTracks().forEach((t) => t.stop());
 
         setIsExporting(false);
         setExportProgress(100);

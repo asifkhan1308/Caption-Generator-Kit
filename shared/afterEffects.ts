@@ -10,6 +10,10 @@
  * let/const, arrow functions, template literals, Array.prototype.map, etc.
  */
 import type { CaptionItem, PresetStyle } from "../src/types";
+import { SFX_TYPES, encodeWav, synthesizeSfx, toBase64, type SfxType } from "./sfx";
+
+/** SFX are embedded at 22.05 kHz: plenty for short effects, half the size. */
+const SFX_RATE = 22050;
 
 export interface AEExportInput {
   captions: CaptionItem[];
@@ -144,6 +148,8 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
       h: isHighlighted(c.text, style.highlightTriggerWords) ? 1 : 0,
     }));
 
+  // Style comes from the client: only known effect names reach file paths.
+  const sfx = SFX_TYPES.includes(style.sfxType as SfxType) ? (style.sfxType as SfxType) : null;
   const cfg = {
     compName: (input.projectName || "Captions").slice(0, 60),
     width: Math.max(16, Math.round(input.width)),
@@ -175,8 +181,14 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
     anim: style.animationType || "none",
     animDur: Math.max(0.05, style.animationDuration || 0.2),
     exit: !!style.exitTransition,
+    exitType: style.exitType || "shrink",
+    sfx,
+    sfxFile: `caption-studio-${sfx}.wav`,
+    sfxDb: Math.round(20 * Math.log10(Math.max(0.004, Math.min(1, Number(style.sfxVolume ?? 0.6) || 0.6))) * 10) / 10,
+    sfxKeywordsOnly: style.sfxMode === "keywords",
     silent: !!input.silent,
   };
+  const sfxWav = cfg.sfx ? toBase64(encodeWav(synthesizeSfx(cfg.sfx, SFX_RATE), SFX_RATE)) : "";
 
   return `/*
  * Caption Studio Pro — After Effects caption import
@@ -194,6 +206,7 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
 (function () {
   var CFG = ${toES3Literal(cfg)};
   var CAPS = ${toES3Literal(captions)};
+  var SFX_WAV = "${sfxWav}";
 
   if (typeof app === "undefined" || !app.project) {
     if (!CFG.silent) alert("Please run this script from Adobe After Effects (File > Scripts > Run Script File).");
@@ -219,6 +232,12 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
     var justify = CFG.align === "left" ? ParagraphJustification.LEFT_JUSTIFY
       : (CFG.align === "right" ? ParagraphJustification.RIGHT_JUSTIFY : ParagraphJustification.CENTER_JUSTIFY);
 
+    function hold(prop) {
+      try {
+        for (var k = 1; k <= prop.numKeys; k++) prop.setInterpolationTypeAtKey(k, KeyframeInterpolationType.HOLD);
+      } catch (e) {}
+    }
+
     function ease(prop) {
       try {
         for (var k = 1; k <= prop.numKeys; k++) {
@@ -239,6 +258,64 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
     }
 
     function pad(n) { n = String(n); while (n.length < 3) n = "0" + n; return n; }
+
+    function b64decode(str) {
+      var A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+      var map = {}, i;
+      for (i = 0; i < 64; i++) map[A.charAt(i)] = i;
+      var parts = [], chunk = [], buf = 0, bits = 0;
+      for (i = 0; i < str.length; i++) {
+        var v = map[str.charAt(i)];
+        if (v === undefined) continue;
+        buf = ((buf << 6) | v) & 0xFFFFFF;
+        bits += 6;
+        if (bits >= 8) {
+          bits -= 8;
+          chunk.push(String.fromCharCode((buf >> bits) & 255));
+          if (chunk.length >= 2048) { parts.push(chunk.join("")); chunk = []; }
+        }
+      }
+      parts.push(chunk.join(""));
+      return parts.join("");
+    }
+
+    // Sound effects: write the embedded WAV next to the project (or in
+    // Documents), import it once, then drop it under each caption.
+    var note = "";
+    function sfxFootage() {
+      for (var k = 1; k <= app.project.numItems; k++) {
+        var it = app.project.item(k);
+        if (it && it.name === CFG.sfxFile && it.hasAudio) return it;
+      }
+      var base = app.project.file ? app.project.file.parent : Folder.myDocuments;
+      var dir = new Folder(base.fsName + "/Caption Studio SFX");
+      if (!dir.exists) dir.create();
+      var f = new File(dir.fsName + "/" + CFG.sfxFile);
+      if (!f.exists) {
+        f.encoding = "BINARY";
+        if (!f.open("w")) throw new Error("cannot write " + f.fsName);
+        f.write(b64decode(SFX_WAV));
+        f.close();
+      }
+      return app.project.importFile(new ImportOptions(f));
+    }
+    if (CFG.sfx) {
+      try {
+        var sfxItem = sfxFootage();
+        var sfxCount = 0;
+        for (var si = CAPS.length - 1; si >= 0; si--) {
+          if (CFG.sfxKeywordsOnly && !CAPS[si].h) continue;
+          var al = comp.layers.add(sfxItem);
+          al.name = "SFX " + pad(si + 1) + " \u00B7 " + CFG.sfx;
+          al.startTime = CAPS[si].s;
+          try { al.property("ADBE Audio Group").property("ADBE Audio Levels").setValue([CFG.sfxDb, CFG.sfxDb]); } catch (e) {}
+          sfxCount++;
+        }
+        note = sfxCount + " sound effects added";
+      } catch (e) {
+        note = "sound effects skipped (" + e.toString() + "). Enable Preferences > Scripting & Expressions > Allow Scripts to Write Files and Access Network, then run again";
+      }
+    }
 
     for (var i = CAPS.length - 1; i >= 0; i--) {
       var c = CAPS[i];
@@ -344,6 +421,71 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
           rot.setValueAtTime(t1, CFG.rotation);
           ease(rot);
           break;
+        case "slam":
+          scl.setValueAtTime(t0, [240, 240]);
+          scl.setValueAtTime(t0 + d * 0.65, [100, 100]);
+          scl.setValueAtTime(t0 + d * 0.82, [110, 86]);
+          scl.setValueAtTime(t1, [100, 100]);
+          opa.setValueAtTime(t0, 0);
+          opa.setValueAtTime(t0 + d * 0.25, CFG.opacity);
+          break;
+        case "shake":
+          var shakeEnd = Math.min(t0 + d * 2, t0 + (c.e - c.s) * 0.6);
+          var amp = fontPx * 0.09;
+          for (var sk = 0; sk <= 8; sk++) {
+            var st0 = t0 + (shakeEnd - t0) * sk / 8;
+            var dec = 1 - sk / 8;
+            pos.setValueAtTime(st0, [baseX + Math.sin(sk * 2.4) * amp * dec, baseY + Math.cos(sk * 1.9) * amp * 0.6 * dec]);
+          }
+          opa.setValueAtTime(t0, 0);
+          opa.setValueAtTime(t0 + d * 0.25, CFG.opacity);
+          break;
+        case "flip":
+          scl.setValueAtTime(t0, [100, 0]);
+          scl.setValueAtTime(t0 + d * 0.7, [100, 110]);
+          scl.setValueAtTime(t1, [100, 100]);
+          ease(scl);
+          break;
+        case "spin-in":
+          rot.setValueAtTime(t0, CFG.rotation - 180);
+          rot.setValueAtTime(t1, CFG.rotation);
+          scl.setValueAtTime(t0, [30, 30]);
+          scl.setValueAtTime(t1, [100, 100]);
+          opa.setValueAtTime(t0, 0);
+          opa.setValueAtTime(t1, CFG.opacity);
+          ease(rot);
+          ease(scl);
+          break;
+        case "slide-left":
+        case "slide-right":
+          var dx = (CFG.anim === "slide-left" ? 1 : -1) * W * 0.12;
+          pos.setValueAtTime(t0, [baseX + dx, baseY]);
+          pos.setValueAtTime(t1, [baseX, baseY]);
+          opa.setValueAtTime(t0, 0);
+          opa.setValueAtTime(t1, CFG.opacity);
+          ease(pos);
+          break;
+        case "glitch":
+          var steps = Math.max(2, Math.round(d / comp.frameDuration));
+          for (var gk = 0; gk < steps; gk++) {
+            var gr = Math.abs(Math.sin(gk * 12.9898 + 78.233) * 43758.5453) % 1;
+            var kk = 1 - gk / steps;
+            pos.setValueAtTime(t0 + gk * d / steps, [baseX + (gr - 0.5) * fontPx * 0.6 * kk, baseY]);
+            opa.setValueAtTime(t0 + gk * d / steps, gr > 0.18 ? CFG.opacity : CFG.opacity * 0.35);
+          }
+          pos.setValueAtTime(t1, [baseX, baseY]);
+          opa.setValueAtTime(t1, CFG.opacity);
+          hold(pos);
+          hold(opa);
+          break;
+        case "elastic":
+          scl.setValueAtTime(t0, [20, 20]);
+          scl.setValueAtTime(t0 + d * 0.4, [125, 125]);
+          scl.setValueAtTime(t0 + d * 0.6, [92, 92]);
+          scl.setValueAtTime(t0 + d * 0.8, [104, 104]);
+          scl.setValueAtTime(t1, [100, 100]);
+          ease(scl);
+          break;
         case "typewriter":
           var animator = layer.property("ADBE Text Properties").property("ADBE Text Animators").addProperty("ADBE Text Animator");
           animator.property("ADBE Text Animator Properties").addProperty("ADBE Text Opacity").setValue(0);
@@ -355,9 +497,21 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
       }
 
       if (CFG.exit && c.e - c.s > 0.25) {
-        var xo = Math.min(0.12, (c.e - c.s) / 4);
-        opa.setValueAtTime(c.e - xo, CFG.opacity);
+        var x0 = c.e - Math.min(0.18, (c.e - c.s) / 4);
+        opa.setValueAtTime(x0, CFG.opacity);
         opa.setValueAtTime(c.e, 0);
+        if (CFG.exitType === "shrink" || CFG.exitType === "pop-out") {
+          var endScale = CFG.exitType === "shrink" ? 85 : 135;
+          scl.setValueAtTime(x0, [100, 100]);
+          scl.setValueAtTime(c.e, [endScale, endScale]);
+        } else if (CFG.exitType === "slide-down") {
+          pos.setValueAtTime(x0, [baseX, baseY]);
+          pos.setValueAtTime(c.e, [baseX, baseY + fontPx * 0.6]);
+        } else if (CFG.exitType === "blur") {
+          var xb = layer.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2").property("ADBE Gaussian Blur 2-0001");
+          xb.setValueAtTime(x0, 0);
+          xb.setValueAtTime(c.e, 30);
+        }
       }
 
       if (CFG.shadow) {
@@ -397,8 +551,8 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
       }
     }
 
-    if (!CFG.silent) alert("Caption Studio Pro: imported " + CAPS.length + " caption layers into \\"" + comp.name + "\\".");
-    return "ok:" + CAPS.length;
+    if (!CFG.silent) alert("Caption Studio Pro: imported " + CAPS.length + " caption layers into \\"" + comp.name + "\\"." + (note ? "\\n" + note + "." : ""));
+    return "ok:" + CAPS.length + (note ? "|" + note : "");
   } catch (err) {
     var why = err.toString() + (err.line ? " (line " + err.line + ")" : "");
     if (!CFG.silent) alert("Caption import failed: " + why);

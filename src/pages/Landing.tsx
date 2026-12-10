@@ -22,7 +22,7 @@ const FEATURES = [
   {
     icon: Palette,
     title: "Viral-ready styles",
-    body: "Bold creator presets, highlight keywords, outlines, shadows, backgrounds and 11 entrance animations — all live-previewed.",
+    body: "16 creator presets, 20 entrance animations, 5 exit transitions and built-in sound effects. Highlight keywords, outlines, shadows, backgrounds, all live-previewed.",
   },
   {
     icon: Languages,
