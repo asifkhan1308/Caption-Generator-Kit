@@ -34,7 +34,7 @@ export function SupportCard({ compact = false }: { compact?: boolean }) {
             src={s.qrUrl}
             alt="Scan to support the developer"
             className={compact ? "w-40 h-40" : "w-52 h-52"}
-            style={{ objectFit: "contain", imageRendering: "pixelated" }}
+            style={{ objectFit: "contain" }}
             id="support-qr"
           />
         </div>
@@ -50,6 +50,17 @@ export function SupportCard({ compact = false }: { compact?: boolean }) {
           {s.upiId}
           {copied ? <Check className="w-3.5 h-3.5 text-[#30D158]" /> : <Copy className="w-3.5 h-3.5 text-[#86868B]" />}
         </button>
+      )}
+      {s.upiId && (
+        <div className="mt-3 sm:hidden">
+          <a
+            href={`upi://pay?pa=${encodeURIComponent(s.upiId)}${s.name ? `&pn=${encodeURIComponent(s.name)}` : ""}&cu=INR`}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#30D158] hover:bg-[#28B84C] text-black text-sm font-semibold"
+            id="support-upi-pay"
+          >
+            Pay with UPI app
+          </a>
+        </div>
       )}
       {s.link && (
         <div className="mt-4">

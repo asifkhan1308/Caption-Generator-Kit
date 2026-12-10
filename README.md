@@ -59,8 +59,8 @@ Gemini always shows in the engine switch; it's greyed out ("Not enabled") until 
 
 Free mode is on by default (`FREE_MODE=true`). Everyone gets every feature, including After Effects export, with no watermark. Each visitor gets 600 transcription minutes a month (`FREE_MODE_MONTHLY_MINUTES`) so nobody can overload your server.
 
-**Support the developer (your QR code):**
-1. Save your payment QR image as `public/support-qr.png` (`.jpg`, `.webp` and `.svg` work too).
+**Support the developer (your QR code):** it's already set up with your UPI QR (`public/support-qr.png`) and UPI ID `aafatkhan666-1@okicici`. On phones there's also a "Pay with UPI app" button. To change it:
+1. Replace `public/support-qr.png` (`.jpg`, `.webp` and `.svg` work too). No rebuild is needed.
 2. Optionally set `SUPPORT_UPI_ID`, `SUPPORT_LINK_URL` (Buy Me a Coffee, PayPal, Ko-fi…) and `SUPPORT_MESSAGE` in `.env`.
 3. Restart. A ❤ **Support** button appears in the studio header, landing page and footer, and in the AE plugin. After each video render, a small "Your video is ready" note asks for support. The default message says the tool is kept free and that support keeps it that way.
 

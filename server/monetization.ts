@@ -45,6 +45,10 @@ export function adsConfig(): AdsConfig {
   };
 }
 
+/** The developer's own details; override with SUPPORT_UPI_ID / SUPPORT_NAME (set to "" to hide). */
+const DEFAULT_UPI_ID = "aafatkhan666-1@okicici";
+const DEFAULT_NAME = "Asif Khan";
+
 const QR_NAMES = ["support-qr.png", "support-qr.jpg", "support-qr.jpeg", "support-qr.webp", "support-qr.svg"];
 
 /** Finds the QR image: SUPPORT_QR_URL, or a support-qr.* file in public/ (or dist/). */
@@ -62,10 +66,10 @@ export function supportConfig(roots: string[]): SupportConfig {
   }
   return {
     qrUrl,
-    upiId: clean(process.env.SUPPORT_UPI_ID, 80),
+    upiId: clean(process.env.SUPPORT_UPI_ID ?? DEFAULT_UPI_ID, 80),
     link: httpUrl(process.env.SUPPORT_LINK_URL),
     linkLabel: clean(process.env.SUPPORT_LINK_LABEL, 40) || "Support on the web",
-    name: clean(process.env.SUPPORT_NAME, 60),
+    name: clean(process.env.SUPPORT_NAME ?? DEFAULT_NAME, 60),
     message:
       clean(process.env.SUPPORT_MESSAGE, 600) ||
       "I've kept Caption Studio free for everyone, with no paywall and no watermark. Running the servers and building new features still costs money, so the site shows a few ads. If it saved you time, please consider supporting the developer. Every contribution keeps it free.",
