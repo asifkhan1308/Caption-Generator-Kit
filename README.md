@@ -1,140 +1,203 @@
 # Caption Studio Pro
 
-AI-generated, animated captions for Reels, Shorts and TikTok — sold as a freemium web app.
+**Animated, word-timed captions for Reels, Shorts and TikTok.** A product you can sell, with two parts that share one account system:
 
-Upload a video → speech recognition turns the audio into punchy, word-timed captions → style and animate them with a live preview → export:
-
-- **Burned-in video** (rendered in the browser at the source resolution, up to 1920px)
-- **SRT / VTT / JSON / TXT** for Premiere Pro, DaVinci Resolve, Final Cut, CapCut, YouTube
-- **After Effects script (.jsx)** that rebuilds every caption as a native, styled, animated text layer *(Pro)*
-
-## Two speech engines
-
-| | On-device (default, **no API key**) | Cloud AI (optional) |
+| | **Website** (`/app`) | **After Effects plugin** (`ae-plugin/`) |
 |---|---|---|
-| How it works | OpenAI Whisper running in the browser via transformers.js (WebGPU, falls back to WebAssembly) | Google Gemini, called from the server |
-| Cost to you | **$0**, since it runs on the user's hardware | Billed per audio minute |
-| Privacy | Video and audio never leave the device | A 16 kHz mono audio track is sent to the server |
-| Languages | Transcribes 90+ languages; translates **into English** | Better on Hinglish/mixed speech; translates into 40+ languages; custom phrasing prompts |
-| Setup | Nothing | Set `GEMINI_API_KEY` |
+| Who it's for | Anyone with a video | Motion designers in After Effects 2020+ |
+| What it does | Upload a video → captions → style → export | Transcribe the open comp → captions become native AE text layers |
+| Exports | MP4 video with burned-in captions, SRT, VTT, JSON, TXT, AE script | Animated text layers, added in one undo step |
 
-The on-device model downloads once from Hugging Face's CDN (Fast ~40 MB, Balanced ~80 MB, Accurate ~250 MB) and is then cached by the browser. The web app always shows both engines; Gemini is greyed out ("Not enabled") until `GEMINI_API_KEY` is set.
+Both run on **free speech recognition (Whisper)** out of the box, so no API key and no per-minute bill. **Gemini** can be switched on as a second option, and is better for Hinglish and for translating into 40+ languages.
 
-The server can also run Whisper itself (same models, same Hugging Face download, cached on the server). The After Effects panel uses this, since AE panels can't run the browser engine well. It's on by default; set `SERVER_WHISPER=false` to turn it off. Server-side jobs run one at a time and count against the same plan quotas.
+You make money with **free and Pro plans**. Free users get 3 captions a day with a watermark; Pro unlocks the rest. You sell Pro license keys through Stripe (built in) or any store (Gumroad, Lemon Squeezy, …).
 
-## Plans
+---
 
-| | Free | Pro |
-|---|---|---|
-| Transcriptions | 3 / day | 600 min / month (fair use) |
-| Clip length | 60 s | 15 min |
-| Watermark on video export | Yes | No |
-| Translation (to English on-device, 40+ languages with Cloud AI) | — | ✓ |
-| After Effects export | — | ✓ |
-| Custom phrasing instructions | — | ✓ |
+## 1. Try it in 2 minutes
 
-All limits and the price label are configurable through env vars (see `.env.example`). The After Effects script is generated on the server for Pro licenses only, and free usage is counted per IP *and* per browser ID. Quota is reserved before transcription and refunded if it fails.
-
-How strictly limits are enforced depends on the engine. With **Cloud AI**, clip length is read from the uploaded WAV itself, so it can't be faked. With **on-device**, the browser reports the clip length and asks the server to reserve quota first. That's fine against ordinary users, but a technical user could bypass it by editing the page's JavaScript. Since on-device transcription costs you nothing, that only loses you a possible upgrade, not money. The watermark is drawn in the browser too, so it has the same limitation.
-
-## Run locally
+You need [Node.js 20 or newer](https://nodejs.org).
 
 ```bash
 npm install
-cp .env.example .env   # optional: add GEMINI_API_KEY for the Cloud AI engine
-npm run dev            # http://localhost:3000
+npm run dev
 ```
 
-Routes: `/` landing page + pricing, `/app` the studio, `/success` post-checkout license claim.
+Open **http://localhost:3000** and you'll see the landing page. Click **Try it free**, upload a video, and captions appear in a few seconds. The first run downloads the speech model (~80 MB) once.
 
-## Getting paid
-
-**Option A — Stripe (automatic).** Create a Product with a recurring Price, then set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` and `APP_URL`. Buyers click *Get Pro* → Stripe Checkout → land on `/success`, where a license key is issued and activated in their browser. Add a webhook endpoint at `https://YOUR_DOMAIN/api/billing/webhook` for `customer.subscription.updated`, `customer.subscription.deleted` (and `charge.refunded` if you use `STRIPE_MODE=payment`) and set `STRIPE_WEBHOOK_SECRET`; cancelled subscriptions revoke the key automatically.
-
-**Option B — any store (Gumroad, Lemon Squeezy, Payhip, manual invoices).** Issue keys yourself and email them to buyers, who paste them into *Upgrade → Already have a license key?*:
+To test Pro features, make yourself a license key and paste it into **Upgrade → Already have a license key?**:
 
 ```bash
-npm run license -- create buyer@example.com   # prints CSP-XXXX-XXXX-XXXX-XXXX
-npm run license -- list
-npm run license -- revoke CSP-XXXX-XXXX-XXXX-XXXX
+npm run license -- create you@example.com
 ```
 
-The running server picks up CLI changes without a restart.
+---
 
-## Deploy
+## 2. How it works
+
+```
+Video ─▶ audio (16 kHz) ─▶ speech recognition ─▶ word timings ─▶ 1–3 word captions ─▶ style & animate ─▶ export
+                              │
+                              ├─ Whisper in the browser   (website · free · audio never leaves the device)
+                              ├─ Whisper on your server   (AE plugin · free · runs on your server's CPU)
+                              └─ Gemini on your server    (optional · paid per minute · best for Hinglish & translation)
+```
+
+| | Whisper (default) | Gemini (optional) |
+|---|---|---|
+| Cost to you | **$0** | Google bills per audio minute |
+| Setup | Nothing | Put `GEMINI_API_KEY` in `.env` |
+| Languages | Detects and transcribes 90+ languages; can translate **into English** | Better on mixed/Hinglish speech; translates **into 40+ languages** |
+| Model sizes | Fast (~40 MB), Balanced (~80 MB), Accurate (~250 MB) | — |
+
+Gemini always shows in the engine switch; it's greyed out ("Not enabled") until you add a key.
+
+---
+
+## 3. Plans (what free vs Pro get)
+
+| | Free | Pro ($12/mo by default) |
+|---|---|---|
+| Transcriptions | 3 per day | 600 minutes per month |
+| Longest clip | 60 seconds | 15 minutes |
+| Watermark on video | Yes | No |
+| Translation | — | ✓ |
+| After Effects export & plugin layers | — | ✓ |
+| Custom phrasing instructions (Gemini) | — | ✓ |
+
+Every number and the price label can be changed in `.env` (see `.env.example`).
+
+**How strict is it?**
+- Gemini and the AE plugin send audio to your server, so the server checks clip length from the audio itself and nobody can fake it.
+- In-browser Whisper runs on the user's machine, so the server trusts the clip length the browser reports, and the watermark is drawn in the browser too. A technical user could bypass that. It costs you nothing (no API bill), only a possible upgrade.
+
+---
+
+## 4. Launch checklist (to start selling)
+
+1. **Deploy the website**: any Node host works (Render, Railway, Fly.io, a VPS).
+   ```bash
+   npm install
+   npm run build
+   npm start
+   ```
+   - Copy `.env.example` to `.env` and set `APP_URL` to your public address, e.g. `https://captions.example.com`.
+   - Give the server a **persistent disk** and point `DATA_DIR` at it. Licenses and usage are saved in `DATA_DIR/db.json`.
+   - Behind a proxy or load balancer, set `TRUST_PROXY=true`.
+2. **Take payments** (pick one):
+   - **Stripe (automatic):**
+     - Create a Product with a monthly Price, then set `STRIPE_SECRET_KEY` and `STRIPE_PRICE_ID`.
+     - Add a webhook to `https://YOUR_SITE/api/billing/webhook` for `customer.subscription.updated` and `customer.subscription.deleted`, plus `charge.refunded` if you use `STRIPE_MODE=payment`. Then set `STRIPE_WEBHOOK_SECRET`.
+     - Buyers click **Get Pro**, pay, and get a key straight away. Cancelling or refunding switches the key off.
+   - **Any other store:** sell on Gumroad, Lemon Squeezy, etc. and email buyers a key:
+     ```bash
+     npm run license -- create buyer@example.com
+     npm run license -- list
+     npm run license -- revoke CSP-XXXX-XXXX-XXXX-XXXX
+     ```
+3. **Package the plugin** with your site's address baked in:
+   ```bash
+   npm run package:plugin -- --server=https://captions.example.com
+   ```
+   This makes `ae-plugin/caption-studio-pro-ae.zip`, which contains one folder, `caption-studio-pro`.
+4. **Sign the plugin** so customers can install it normally. Use Adobe's [ZXPSignCmd](https://github.com/Adobe-CEP/CEP-Resources/tree/master/ZXPSignCMD), which runs on Windows/macOS. Unzip first, then:
+   ```bash
+   ZXPSignCmd -selfSignedCert US CA "Your Company" "Caption Studio Pro" <password> cert.p12
+   ZXPSignCmd -sign caption-studio-pro caption-studio-pro.zxp cert.p12 <password> -tsa http://timestamp.digicert.com
+   ```
+   Customers install the `.zxp` with a free ZXP installer (e.g. aescripts ZXP Installer) and enter their Pro key in the panel. You can also list it on Adobe Exchange.
+
+**Running costs:** with Whisper only, it's just the hosting. The AE plugin's transcription runs on your server's CPU, one job at a time, with one model in memory: plan for about 1 GB of RAM (1.5 GB if users pick Accurate). An 11-second clip takes 2–7 s depending on model size. With Gemini on, you also pay Google per audio minute. Tune the free limits in `.env` against that bill.
+
+---
+
+## 5. The After Effects plugin
+
+**Using it** (*Window › Extensions › Caption Studio Pro*):
+1. **Composition**: open a comp with audio.
+2. **Transcribe**: the panel renders the comp's audio, sends it to your server and returns word-timed captions. Pick Whisper (any language, optional translate-to-English) or Gemini.
+3. **Review**: fix any word, or delete a caption.
+4. **Create layers** (Pro): pick a style, animation, text case and height. Every caption becomes a styled, animated text layer, all in one undo step.
+
+Long captions shrink automatically to stay inside the frame. Fonts that aren't installed fall back to Arial.
+
+**Installing it yourself while testing** (without signing):
+1. Build the panel:
+   ```bash
+   npm run build:plugin
+   ```
+2. Allow unsigned panels (one time).
+   - On macOS:
+     ```bash
+     for v in 9 10 11 12; do defaults write com.adobe.CSXS.$v PlayerDebugMode 1; done
+     ```
+   - On Windows, in Command Prompt:
+     ```bash
+     for %v in (9 10 11 12) do reg add HKCU\Software\Adobe\CSXS.%v /v PlayerDebugMode /t REG_SZ /d 1 /f
+     ```
+3. Copy `ae-plugin/dist` to the extensions folder as `caption-studio-pro`:
+   - macOS: `~/Library/Application Support/Adobe/CEP/extensions/caption-studio-pro`
+   - Windows: `%APPDATA%\Adobe\CEP\extensions\caption-studio-pro`
+4. Restart After Effects. Keep `npm run dev` running: the panel talks to `http://localhost:3000` unless you change it under **Account & server**.
+
+**The website's AE export** (`.jsx`) is the alternative to the plugin for users who don't want to install anything. Download it in the Export tab, then in After Effects choose *File › Scripts › Run Script File*. It works in After Effects CC 2018+.
+
+---
+
+## 6. Settings (`.env`)
+
+Everything is optional. Copy `.env.example` to `.env` and uncomment what you need.
+
+| Setting | What it does |
+|---|---|
+| `GEMINI_API_KEY` | Turns on the Gemini engine |
+| `APP_URL` | Your public site address (used for Stripe redirects) |
+| `PORT`, `DATA_DIR`, `TRUST_PROXY` | Server port, where licenses are stored, proxy support |
+| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_MODE` | Stripe checkout (`subscription` or one-time `payment`) |
+| `FREE_DAILY_TRANSCRIPTIONS`, `FREE_MAX_CLIP_SECONDS` | Free plan limits (default 3, 60) |
+| `PRO_MONTHLY_MINUTES`, `PRO_MAX_CLIP_SECONDS`, `PRO_PRICE_LABEL` | Pro plan limits and price shown (default 600, 900, "$12/mo") |
+| `SERVER_WHISPER` | `false` turns off server-side Whisper (the AE plugin then needs Gemini) |
+| `GEMINI_MODELS` | Gemini models to try in order |
+
+---
+
+## 7. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "Could not load the speech model" | The first run downloads the model from Hugging Face; check the internet connection. After that it's cached. |
+| Gemini is greyed out | Add `GEMINI_API_KEY` to `.env` and restart. |
+| Plugin isn't under *Window › Extensions* | Unsigned panels aren't allowed yet (step 2 above), or the folder is nested one level too deep. `CSXS/manifest.xml` must be directly inside `caption-studio-pro`. |
+| Plugin says "Can't reach …" | The server isn't running, or the URL under **Account & server** is wrong. |
+| Plugin: "No audio output template found" | In After Effects: *Edit › Templates › Output Module*, add a template named **WAV** with audio output only. |
+| Downloaded video is `.webm` | The browser can't record MP4 (e.g. Firefox). Chrome, Edge and Safari produce MP4. |
+| Free limit reached while testing | Create a Pro key with `npm run license -- create`. |
+
+---
+
+## For developers
 
 ```bash
-npm run build
-NODE_ENV=production npm start
+npm test             # 30 tests: metering, caption grouping, AE script in a mock After Effects
+                     # (every style × animation), plugin audio decoding vs ffmpeg, plugin render logic
+npm run lint         # TypeScript check
+npm run build        # website + server → dist/
+npm run build:plugin # AE panel → ae-plugin/dist/
 ```
 
-It's a single Node process (Express + static files). Mount a persistent volume at `DATA_DIR` — licenses and usage live in `DATA_DIR/db.json`. That JSON store is meant for a single instance; to run several instances, replace the functions in `server/store.ts` with Postgres or Redis (every caller goes through that module). Set `TRUST_PROXY=true` behind a load balancer.
-
-**Costs:** with the default on-device engine, transcription costs you nothing, and hosting is a small Node server plus static files. The bundle includes the ~27 MB ONNX runtime (6.7 MB gzipped), loaded only when someone transcribes. If you enable Cloud AI, you pay Gemini per audio minute, so tune `FREE_DAILY_TRANSCRIPTIONS` / `FREE_MAX_CLIP_SECONDS` against your bill.
-
-## After Effects export
-
-The exported `.jsx` works in After Effects CC 2018+ (*File › Scripts › Run Script File*). It adds layers to the open composition, or creates one at the video's size if none is open. For each caption it creates:
-
-- a text layer with font, size, fill, highlight colour, stroke, tracking, alignment, position and rotation
-- entrance animation keyframes matching the chosen style (pop, bounce, slide, blur reveal, typewriter, whip pan, swing…), plus the exit fade
-- a drop shadow effect and, if the style has a background, a rounded box shape layer that follows the text via expressions
-
-Fonts are mapped to their PostScript names, and Arial is used if a font isn't installed. Everything is wrapped in a single undo step.
-
-## After Effects plugin (panel)
-
-`ae-plugin/` is a CEP panel for After Effects 2020+ (*Window › Extensions › Caption Studio Pro*). It talks to your Caption Studio server, so the same free/Pro plans and license keys apply:
-
-1. **Composition**: reads the active comp (size, fps, duration, audio layers).
-2. **Transcribe**: renders the comp's mixed audio through AE's render queue (a temporary WAV, or AIFF if no WAV template exists; other queued items are paused and restored), resamples it to 16 kHz and sends it to the server. Choose **Whisper** (free, any language, optional translate-to-English) or **Gemini** (when the server has a key).
-3. **Review**: edit or delete captions.
-4. **Create layers** (Pro): pick a preset, animation, text case and vertical position; the server generates the layer script and the panel runs it in the active comp as one undo step.
-
-Build and package:
-
-```bash
-PLUGIN_SERVER_URL=https://captions.example.com npm run build:plugin    # → ae-plugin/dist (unpacked extension)
-PLUGIN_SERVER_URL=https://captions.example.com npm run package:plugin  # → ae-plugin/caption-studio-pro-ae.zip
 ```
-
-Users can change the server URL and enter their license key under *Account & server*.
-
-**Install for development:** enable unsigned extensions (`defaults write com.adobe.CSXS.11 PlayerDebugMode 1` on macOS, or registry key `HKCU\Software\Adobe\CSXS.11` → `PlayerDebugMode`=`1` on Windows; use the CSXS number for your AE version), then copy or symlink `ae-plugin/dist` to `~/Library/Application Support/Adobe/CEP/extensions/caption-studio-pro` (macOS) or `%APPDATA%\Adobe\CEP\extensions\caption-studio-pro` (Windows). Remote debugging is on port 8088.
-
-**Distribute:** sign the folder as a ZXP with Adobe's [ZXPSignCmd](https://github.com/Adobe-CEP/CEP-Resources/tree/master/ZXPSignCMD):
-
-```bash
-ZXPSignCmd -selfSignedCert US CA "Your Company" "Caption Studio Pro" <password> cert.p12
-ZXPSignCmd -sign ae-plugin/dist caption-studio-pro.zxp cert.p12 <password> -tsa http://timestamp.digicert.com
-```
-
-Sell the `.zxp` (or list it on Adobe Exchange); buyers install it with a ZXP installer and activate it with a Pro license from your site.
-
-## Tests
-
-```bash
-npm test       # WAV metering, colour/font mapping, caption grouping, AE script against a mock AE DOM for every
-               # preset × animation, plugin audio decoding (WAV/AIFF, 8–32-bit, vs ffmpeg), host.jsx render-queue logic
-npm run lint   # TypeScript
-```
-
-## Project layout
-
-```
-server.ts               Express app: transcription, plans, billing, exports
-server/plans.ts         Plan limits, entitlement + quota enforcement
-server/store.ts         JSON-file license & usage store
-server/stripe.ts        Checkout, license claim, webhook verification
-server/wav.ts           WAV header duration parsing (for metering)
-shared/afterEffects.ts  After Effects .jsx generator
-src/workers/whisper.worker.ts  On-device Whisper speech recognition (Web Worker)
-src/lib/captionGrouping.ts     Word timings -> short 1–3 word captions
-server/whisper.ts       Server-side Whisper (used by the AE panel)
-shared/whisperLanguage.ts  Spoken-language detection shared by browser + server Whisper
-scripts/license.ts      License admin CLI
-ae-plugin/              After Effects CEP panel (manifest, host.jsx, panel UI, audio decoding, build script)
-src/pages/              Landing + checkout success pages
-src/App.tsx             Caption studio
-src/lib/account.ts      Client plan/license state
+server.ts                    API: transcription, plans, billing, exports
+server/plans.ts              Plan limits and quota checks
+server/store.ts              License and usage storage (JSON file; swap for a database here)
+server/stripe.ts             Checkout, license claim, webhook verification
+server/whisper.ts            Whisper on the server (used by the AE plugin)
+shared/afterEffects.ts       After Effects script generator (website export and plugin)
+shared/whisperLanguage.ts    Spoken-language detection (browser and server)
+src/App.tsx                  The caption studio
+src/workers/whisper.worker.ts  Whisper in the browser
+src/lib/captionGrouping.ts   Word timings → short captions
+src/pages/                   Landing and checkout-success pages
+scripts/license.ts           License key command line
+ae-plugin/                   After Effects panel: manifest, host script, panel UI, build script
+public/demo.mp4              Demo clip shown before a user uploads
 ```

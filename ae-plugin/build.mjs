@@ -1,9 +1,10 @@
 /**
  * Builds the After Effects panel into ae-plugin/dist/ (an unpacked CEP
  * extension folder). Usage:
- *   node ae-plugin/build.mjs                      # build
- *   node ae-plugin/build.mjs --zip                # build + zip for distribution
- * Set PLUGIN_SERVER_URL to bake in your production server URL.
+ *   npm run build:plugin                                   # build
+ *   npm run package:plugin -- --server=https://your-site.com   # build + zip
+ * The server URL (also settable via PLUGIN_SERVER_URL) is the panel's default;
+ * users can still change it under "Account & server".
  */
 import { build } from "esbuild";
 import { cpSync, mkdirSync, rmSync } from "node:fs";
@@ -13,7 +14,12 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const out = join(root, "dist");
-const serverUrl = process.env.PLUGIN_SERVER_URL || "http://localhost:3000";
+const serverArg = process.argv.find((a) => a.startsWith("--server="));
+const serverUrl = (serverArg?.slice(9) || process.env.PLUGIN_SERVER_URL || "http://localhost:3000").replace(/\/+$/, "");
+if (!/^https?:\/\/[^/\s]+/.test(serverUrl)) {
+  console.error(`Invalid server URL: ${serverUrl}`);
+  process.exit(1);
+}
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -35,8 +41,21 @@ for (const f of ["index.html", "panel.css", "host", "CSXS", ".debug"]) {
 console.log(`Built panel → ${out} (server: ${serverUrl})`);
 
 if (process.argv.includes("--zip")) {
+  // The zip holds one folder, "caption-studio-pro", ready to drop into the
+  // CEP extensions folder. The .debug file stays out of customer builds.
   const zip = join(root, "caption-studio-pro-ae.zip");
+  const stage = join(root, ".zip-stage");
   rmSync(zip, { force: true });
-  execFileSync("zip", ["-qr", zip, ".", "-x", ".debug"], { cwd: out });
+  rmSync(stage, { recursive: true, force: true });
+  cpSync(out, join(stage, "caption-studio-pro"), { recursive: true, filter: (src) => !src.endsWith(".debug") });
+  try {
+    if (process.platform === "win32") {
+      execFileSync("powershell", ["-NoProfile", "-Command", `Compress-Archive -Path '${join(stage, "caption-studio-pro")}' -DestinationPath '${zip}'`]);
+    } else {
+      execFileSync("zip", ["-qr", zip, "caption-studio-pro"], { cwd: stage });
+    }
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
   console.log(`Packaged → ${zip}`);
 }
