@@ -6,7 +6,7 @@ import path from "node:path";
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "csp-money-"));
 const { assertCanTranscribe, freeMode, resolveEntitlement } = await import("../server/plans");
-const { adsConfig, adsTxt, supportConfig } = await import("../server/monetization");
+const { adsConfig, adsenseHeadTags, adsTxt, supportConfig } = await import("../server/monetization");
 
 const req = (ip: string) => ({ header: (_: string) => undefined, ip, socket: {} }) as any;
 
@@ -96,5 +96,19 @@ test("the support QR is found in public/ and the message mentions it's free", ()
   });
   withEnv({ SUPPORT_QR_URL: "https://cdn.example.com/qr.png" }, () => {
     assert.equal(supportConfig([dir]).qrUrl, "https://cdn.example.com/qr.png");
+  });
+});
+
+test("the developer's AdSense id is the default, with ads.txt and head tags", () => {
+  withEnv({ ADSENSE_CLIENT: undefined }, () => {
+    assert.equal(adsConfig().adsenseClient, "ca-pub-1961648443244773");
+    assert.equal(adsTxt(), "google.com, pub-1961648443244773, DIRECT, f08c47fec0942fa0\n");
+    const head = adsenseHeadTags();
+    assert.match(head, /<meta name="google-adsense-account" content="ca-pub-1961648443244773">/);
+    assert.match(head, /adsbygoogle\.js\?client=ca-pub-1961648443244773"/);
+  });
+  withEnv({ ADSENSE_CLIENT: "" }, () => {
+    assert.equal(adsConfig().adsenseClient, "");
+    assert.equal(adsenseHeadTags(), "");
   });
 });

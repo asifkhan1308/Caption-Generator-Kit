@@ -8,6 +8,8 @@ let adsenseLoaded = false;
 function loadAdsense(client: string) {
   if (adsenseLoaded) return;
   adsenseLoaded = true;
+  // The server already puts the script in <head> for AdSense verification.
+  if (document.querySelector('script[src*="pagead2.googlesyndication.com"]')) return;
   const s = document.createElement("script");
   s.async = true;
   s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;

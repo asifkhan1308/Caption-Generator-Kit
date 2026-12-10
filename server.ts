@@ -23,7 +23,8 @@ import {
 } from "./server/stripe";
 import { generateAfterEffectsScript } from "./shared/afterEffects";
 import { wavDurationSeconds } from "./server/wav";
-import { adsConfig, adsTxt, supportConfig } from "./server/monetization";
+import { adsConfig, adsenseHeadTags, adsTxt, supportConfig } from "./server/monetization";
+import fs from "fs";
 import { transcribeOnServer, wavToFloat32 } from "./server/whisper";
 
 dotenv.config();
@@ -502,12 +503,16 @@ async function startServer() {
   } else {
     // Serve production static assets
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    // index.html gets the AdSense verification tags in <head>.
+    const indexHtml = () =>
+      fs.readFileSync(path.join(distPath, "index.html"), "utf8").replace("</head>", adsenseHeadTags() + "</head>");
+    app.get(["/", "/index.html"], (_req, res) => res.type("html").send(indexHtml()));
+    app.use(express.static(distPath, { index: false }));
     // Files dropped into public/ after the build (e.g. support-qr.png) are
     // served too, so changing the QR needs no rebuild.
     app.use(express.static(path.join(process.cwd(), "public")));
-    app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+    app.get("*", (_req, res) => {
+      res.type("html").send(indexHtml());
     });
     console.log("Serving production static assets from:", distPath);
   }
