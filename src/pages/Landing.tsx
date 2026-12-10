@@ -10,7 +10,9 @@ import {
   Wand2,
   Zap,
 } from "lucide-react";
-import { startCheckout, useAppConfig } from "../lib/account";
+import { hasSupport, startCheckout, useAppConfig } from "../lib/account";
+import AdSlot from "../components/AdSlot";
+import SupportModal, { SupportCard } from "../components/SupportModal";
 import { proFeatureList } from "../components/UpgradeModal";
 
 const FEATURES = [
@@ -46,6 +48,13 @@ const FEATURES = [
   },
 ];
 
+const FREE_FAQ = [
+  {
+    q: "Is it really free?",
+    a: "Yes. Every feature is free for everyone: no sign-up, no watermark, After Effects export included. The site shows a few ads to cover running costs, and you can support the developer directly if it helps you.",
+  },
+];
+
 const FAQ = [
   {
     q: "Do you upload my video?",
@@ -72,6 +81,14 @@ export default function Landing() {
   const [err, setErr] = useState<string | null>(null);
   const free = config?.plans.free;
   const pro = config?.plans.pro;
+  const freeMode = Boolean(config?.freeMode);
+  const support = hasSupport(config?.support);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const faq = freeMode
+    ? [...FREE_FAQ, ...FAQ.filter((f) => !/cancel/i.test(f.q))].map((f) =>
+        /languages/i.test(f.q) ? { ...f, a: f.a.replace("Pro can also", "You can also") } : f
+      )
+    : FAQ;
 
   const buy = async () => {
     setBusy(true);
@@ -91,7 +108,7 @@ export default function Landing() {
           <a href="/" className="font-semibold tracking-tight">Caption Studio Pro</a>
           <nav className="flex items-center gap-6 text-xs text-[#86868B]">
             <a href="#features" className="hidden sm:inline hover:text-[#F5F5F7]">Features</a>
-            <a href="#pricing" className="hidden sm:inline hover:text-[#F5F5F7]">Pricing</a>
+            <a href="#pricing" className="hidden sm:inline hover:text-[#F5F5F7]">{freeMode ? "Free" : "Pricing"}</a>
             <a href="#faq" className="hidden sm:inline hover:text-[#F5F5F7]">FAQ</a>
             <a href="/app" className="px-4 py-2 rounded-lg bg-[#0A84FF] hover:bg-[#0071E3] text-white font-medium">
               Open Studio
@@ -119,10 +136,14 @@ export default function Landing() {
             Caption a video free <ArrowRight className="w-4 h-4" />
           </a>
           <a href="#pricing" className="px-6 py-3 rounded-xl bg-[#1C1C1E] border border-white/[0.08] text-sm font-medium hover:bg-[#2C2C2E]">
-            See pricing
+            {freeMode ? (support ? "Support the developer" : "Why it's free") : "See pricing"}
           </a>
         </div>
-        <p className="mt-4 text-xs text-[#86868B]">No sign-up needed · {free?.dailyTranscriptions ?? 3} free videos a day</p>
+        <p className="mt-4 text-xs text-[#86868B]">
+          {freeMode
+            ? "No sign-up · No watermark · Free for everyone"
+            : `No sign-up needed · ${free?.dailyTranscriptions ?? 3} free videos a day`}
+        </p>
       </section>
 
       <section id="features" className="max-w-6xl mx-auto px-6 py-16 scroll-mt-16">
@@ -138,6 +159,45 @@ export default function Landing() {
         </div>
       </section>
 
+      <div className="max-w-4xl mx-auto px-6">
+        <AdSlot placement="banner" onSupport={() => setSupportOpen(true)} />
+      </div>
+
+      {freeMode ? (
+        <section id="pricing" className="max-w-4xl mx-auto px-6 py-16 scroll-mt-16">
+          <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-center">Free for everyone</h2>
+          <p className="mt-3 max-w-2xl mx-auto text-center text-sm text-[#86868B] leading-relaxed">
+            I kept Caption Studio free: every style, every export, no watermark, no sign-up. To keep the lights on, the
+            site shows a few ads, and you can support the developer directly if it helps your work.
+          </p>
+          <div className={`mt-10 grid grid-cols-1 ${support ? "md:grid-cols-2" : ""} gap-4`}>
+            <div className="bg-[#1C1C1E] border border-white/[0.08] rounded-2xl p-7 flex flex-col">
+              <h3 className="text-sm font-semibold text-[#30D158]">Everything included</h3>
+              <p className="mt-2 text-4xl font-bold">$0</p>
+              <ul className="mt-6 space-y-2.5 text-xs flex-1">
+                {[
+                  "Unlimited caption styles, animations & sound effects",
+                  `Clips up to ${Math.round((pro?.maxClipSeconds ?? 900) / 60)} minutes`,
+                  "1080p video export with no watermark",
+                  "After Effects layers export",
+                  "SRT / VTT / JSON / TXT export",
+                  "Translation into English",
+                ].map((f) => (
+                  <li key={f} className="flex gap-2"><Check className="w-3.5 h-3.5 text-[#30D158] shrink-0" />{f}</li>
+                ))}
+              </ul>
+              <a href="/app" className="mt-8 text-center py-3 rounded-xl bg-[#0A84FF] hover:bg-[#0071E3] text-white text-sm font-medium">
+                Open the Studio
+              </a>
+            </div>
+            {support && (
+              <div className="bg-[#1C1C1E] border border-[#FF375F]/40 rounded-2xl p-7" id="support">
+                <SupportCard compact />
+              </div>
+            )}
+          </div>
+        </section>
+      ) : (
       <section id="pricing" className="max-w-4xl mx-auto px-6 py-16 scroll-mt-16">
         <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-center">Simple pricing</h2>
         <p className="mt-2 text-center text-sm text-[#86868B]">Start free. Upgrade when captions become part of your workflow.</p>
@@ -190,11 +250,12 @@ export default function Landing() {
           </div>
         </div>
       </section>
+      )}
 
       <section id="faq" className="max-w-3xl mx-auto px-6 py-16 scroll-mt-16">
         <h2 className="text-2xl font-semibold tracking-tight text-center">Questions</h2>
         <div className="mt-8 divide-y divide-white/[0.08] border-y border-white/[0.08]">
-          {FAQ.map(({ q, a }) => (
+          {faq.map(({ q, a }) => (
             <details key={q} className="group py-4">
               <summary className="cursor-pointer text-sm font-medium list-none flex justify-between items-center">
                 {q}
@@ -208,7 +269,16 @@ export default function Landing() {
 
       <footer className="border-t border-white/[0.06] py-8 text-center text-xs text-[#86868B]">
         © {new Date().getFullYear()} Caption Studio Pro
+        {freeMode && support && (
+          <>
+            {" · "}
+            <button type="button" onClick={() => setSupportOpen(true)} className="text-[#FF375F] hover:underline cursor-pointer">
+              Support the developer
+            </button>
+          </>
+        )}
       </footer>
+      <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />
     </div>
   );
 }

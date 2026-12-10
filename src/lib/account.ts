@@ -11,6 +11,7 @@ export interface PlanLimits {
   watermark: boolean;
   afterEffectsExport: boolean;
   customPrompt: boolean;
+  everythingFree?: boolean;
 }
 
 export interface Usage {
@@ -32,6 +33,30 @@ export interface AppConfig {
   checkoutEnabled: boolean;
   /** true when the server has a Gemini key configured */
   cloudTranscription: boolean;
+  /** No paywall: every feature is free, funded by ads and support */
+  freeMode?: boolean;
+  ads?: AdsConfig;
+  support?: SupportConfig;
+}
+
+export interface AdsConfig {
+  adsenseClient: string;
+  slots: { banner: string; sidebar: string; export: string };
+  sponsor: { image: string; link: string; label: string } | null;
+}
+
+export interface SupportConfig {
+  qrUrl: string;
+  upiId: string;
+  link: string;
+  linkLabel: string;
+  name: string;
+  message: string;
+}
+
+/** True when the support card has something to show (QR, UPI or link). */
+export function hasSupport(s?: SupportConfig | null): s is SupportConfig {
+  return !!s && !!(s.qrUrl || s.upiId || s.link);
 }
 
 const LICENSE_KEY = "csp.licenseKey";
@@ -63,13 +88,20 @@ export function authHeaders(): Record<string, string> {
   return h;
 }
 
+let configPromise: Promise<AppConfig | null> | null = null;
+
+/** /api/config, fetched once per page and shared by every component. */
 export function useAppConfig() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   useEffect(() => {
-    fetch("/api/config")
+    configPromise ||= fetch("/api/config")
       .then((r) => (r.ok ? r.json() : null))
-      .then(setConfig)
-      .catch(() => setConfig(null));
+      .catch(() => null);
+    let alive = true;
+    configPromise.then((c) => alive && setConfig(c));
+    return () => {
+      alive = false;
+    };
   }, []);
   return config;
 }

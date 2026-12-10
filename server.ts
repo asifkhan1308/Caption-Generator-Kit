@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 import crypto from "crypto";
 import {
   assertCanTranscribe,
+  freeMode,
   getPlans,
   QuotaError,
   reserveTranscription,
@@ -22,6 +23,7 @@ import {
 } from "./server/stripe";
 import { generateAfterEffectsScript } from "./shared/afterEffects";
 import { wavDurationSeconds } from "./server/wav";
+import { adsConfig, adsTxt, supportConfig } from "./server/monetization";
 import { transcribeOnServer, wavToFloat32 } from "./server/whisper";
 
 dotenv.config();
@@ -370,10 +372,20 @@ setInterval(() => {
 
 // ---------- Account / plan ----------
 
+// Ads.txt is how Google AdSense verifies the site owner.
+app.get("/ads.txt", (_req, res) => {
+  const txt = adsTxt();
+  if (!txt) return res.status(404).type("text/plain").send("");
+  res.type("text/plain").send(txt);
+});
+
 app.get("/api/config", (_req, res) => {
   const plans = getPlans();
   res.json({
     plans,
+    freeMode: freeMode(),
+    ads: adsConfig(),
+    support: supportConfig([path.join(process.cwd(), "public"), path.join(process.cwd(), "dist")]),
     checkoutEnabled: stripeEnabled(),
     cloudTranscription: cloudTranscriptionEnabled(),
     serverWhisper: serverWhisperEnabled(),
@@ -491,6 +503,9 @@ async function startServer() {
     // Serve production static assets
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
+    // Files dropped into public/ after the build (e.g. support-qr.png) are
+    // served too, so changing the QR needs no rebuild.
+    app.use(express.static(path.join(process.cwd(), "public")));
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });

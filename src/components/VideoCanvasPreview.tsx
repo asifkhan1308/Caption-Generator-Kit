@@ -4,6 +4,7 @@ import { Play, Pause, Loader2, RefreshCw } from "lucide-react";
 import { isHighlighted } from "../../shared/afterEffects";
 import { sfxFires } from "../../shared/sfx";
 import { playSfx, resumeAudio } from "../lib/audioEngine";
+import AdSlot from "./AdSlot";
 
 interface VideoCanvasPreviewProps {
   videoFile: File | null;
@@ -749,6 +750,7 @@ export default function VideoCanvasPreview({
             <span className="text-xs font-mono tabular-nums font-medium text-[#F5F5F7] mt-2.5">
               {exportProgress}% completed
             </span>
+            <AdSlot placement="export" className="mt-5 max-w-xs" />
           </div>
         )}
       </div>
