@@ -36,6 +36,7 @@
       <label><input type="radio" name="engine" value="whisper" checked /> <span>Whisper</span></label>
       <label><input type="radio" name="engine" value="gemini" /> <span>Gemini</span></label>
     </div>
+    <p id="whisper-off" class="hint" hidden>Whisper isn't available on this server (hosted sites such as Vercel can't run it). Pick Gemini, or point the panel at a server you run yourself with <span class="mono">npm start</span>.</p>
     <div id="whisper-opts">
       <div class="grid2">
         <label>Model
@@ -100,7 +101,7 @@
     <p id="support-msg" class="hint"></p>
     <img id="support-qr" alt="Scan to support the developer" hidden />
     <p id="support-upi" class="mono" hidden></p>
-    <button id="support-link" class="primary" hidden></button>
+    <div id="support-links" class="support-links" hidden></div>
   </details>
 
   <footer class="hint">Layers are added to the active comp in one undo step (Edit › Undo).</footer>

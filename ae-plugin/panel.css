@@ -51,4 +51,5 @@ footer { margin-top: 4px; text-align: center; }
 .support summary { color: #ff375f; text-align: left; }
 .support img { display: block; width: 160px; height: 160px; object-fit: contain; margin: 8px auto; background: #fff; padding: 8px; border-radius: 10px; }
 .support img[hidden], .support [hidden] { display: none; }
+.support-links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; user-select: text; }

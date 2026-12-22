@@ -1,8 +1,15 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useMemo, useEffect } from "react";
 import { CaptionItem, PresetStyle, VideoMetadata } from "./types";
 import { DEFAULT_PRESETS } from "./constants/presets";
 import { decodeTo16kMono, extractWavAudio } from "./utils/audioExtractor";
-import { LOCAL_MODELS, SPOKEN_LANGUAGES, transcribeLocally, WhisperModelSize } from "./lib/localTranscriber";
+import {
+  cachedModels,
+  LOCAL_MODELS,
+  recommendedModel,
+  SPOKEN_LANGUAGES,
+  transcribeLocally,
+  WhisperModelSize,
+} from "./lib/localTranscriber";
 import StyleSidebar from "./components/StyleSidebar";
 import VideoCanvasPreview from "./components/VideoCanvasPreview";
 import CaptionsEditor from "./components/CaptionsEditor";
@@ -89,8 +96,13 @@ export default function App() {
     () => (localStorage.getItem("csp.engine") as "local" | "cloud") || "local"
   );
   const [localModel, setLocalModel] = useState<WhisperModelSize>(
-    () => (localStorage.getItem("csp.localModel") as WhisperModelSize) || "base"
+    () => (localStorage.getItem("csp.localModel") as WhisperModelSize) || recommendedModel()
   );
+  const [downloadedModels, setDownloadedModels] = useState<Set<WhisperModelSize>>(new Set());
+  const bestModel = useMemo(() => recommendedModel(), []);
+  useEffect(() => {
+    cachedModels().then(setDownloadedModels);
+  }, []);
 
   // Export states
   const [isExporting, setIsExporting] = useState(false);
@@ -437,6 +449,7 @@ export default function App() {
           },
         });
         transcript = local.captions;
+        cachedModels().then(setDownloadedModels);
         setDetectedLanguage(spokenLanguage === "auto" ? local.language : null);
         if (transcript.length === 0) {
           throw new Error("No speech was detected in this clip.");
@@ -768,7 +781,14 @@ export default function App() {
                         }`}
                       >
                         <span className="text-xs font-medium text-[#F5F5F7]">{m.label}</span>
-                        <span className="text-[10px] text-[#86868B]">{m.size} · {m.note}</span>
+                        <span className="text-[10px] text-[#86868B]">
+                          {downloadedModels.has(m.id) ? (
+                            <span className="text-[#30D158]">✓ Downloaded</span>
+                          ) : (
+                            m.size
+                          )}{" "}
+                          · {m.id === bestModel ? "Best for this device" : m.note}
+                        </span>
                       </button>
                     ))}
                   </div>

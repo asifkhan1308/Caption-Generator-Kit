@@ -112,3 +112,26 @@ test("the developer's AdSense id is the default, with ads.txt and head tags", ()
     assert.equal(adsenseHeadTags(), "");
   });
 });
+
+test("international support links accept usernames or URLs", async () => {
+  const { supportLinks } = await import("../server/monetization");
+  const keys = ["SUPPORT_PAYPAL", "SUPPORT_KOFI", "SUPPORT_BMC", "SUPPORT_LINK_URL", "SUPPORT_LINK_LABEL"];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  try {
+    for (const k of keys) delete process.env[k];
+    assert.deepEqual(supportLinks(), []);
+    process.env.SUPPORT_PAYPAL = "paypal.me/asif";
+    process.env.SUPPORT_KOFI = "asif";
+    process.env.SUPPORT_BMC = "https://buymeacoffee.com/asif";
+    process.env.SUPPORT_LINK_URL = "javascript:alert(1)";
+    assert.deepEqual(JSON.parse(JSON.stringify(supportLinks())), [
+      { label: "PayPal", url: "https://paypal.me/asif" },
+      { label: "Ko-fi", url: "https://ko-fi.com/asif" },
+      { label: "Buy me a coffee", url: "https://buymeacoffee.com/asif" },
+    ]);
+    process.env.SUPPORT_KOFI = "bad user/name";
+    assert.equal(supportLinks().some((l) => l.label === "Ko-fi"), false);
+  } finally {
+    for (const k of keys) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]);
+  }
+});

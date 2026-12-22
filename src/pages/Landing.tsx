@@ -110,6 +110,7 @@ export default function Landing() {
             <a href="#features" className="hidden sm:inline hover:text-[#F5F5F7]">Features</a>
             <a href="#pricing" className="hidden sm:inline hover:text-[#F5F5F7]">{freeMode ? "Free" : "Pricing"}</a>
             <a href="#faq" className="hidden sm:inline hover:text-[#F5F5F7]">FAQ</a>
+            <a href="/guides" className="hidden sm:inline hover:text-[#F5F5F7]">Guides</a>
             <a href="/app" className="px-4 py-2 rounded-lg bg-[#0A84FF] hover:bg-[#0071E3] text-white font-medium">
               Open Studio
             </a>
@@ -269,6 +270,14 @@ export default function Landing() {
 
       <footer className="border-t border-white/[0.06] py-8 text-center text-xs text-[#86868B]">
         © {new Date().getFullYear()} Caption Studio Pro
+        {" · "}
+        <a href="/guides" className="hover:text-[#F5F5F7]">Guides</a>
+        {" · "}
+        <a href="/about" className="hover:text-[#F5F5F7]">About</a>
+        {" · "}
+        <a href="/privacy" className="hover:text-[#F5F5F7]">Privacy</a>
+        {" · "}
+        <a href="/contact" className="hover:text-[#F5F5F7]">Contact</a>
         {freeMode && support && (
           <>
             {" · "}
