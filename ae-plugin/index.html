@@ -11,6 +11,11 @@
     <button id="plan-badge" class="badge" title="Server settings">Offline</button>
   </header>
 
+  <div id="update-banner" class="update" hidden>
+    <span id="update-text"></span>
+    <button id="update-get" class="link">Download ↗</button>
+  </div>
+
   <details id="account" class="card">
     <summary>Server (optional)</summary>
     <p class="hint">Not needed: captions are made on this computer. A server adds Gemini translation into other languages.</p>
@@ -51,6 +56,7 @@
         </label>
         <label>Spoken language <select id="spoken-language"></select></label>
       </div>
+      <p id="model-note" class="hint"></p>
       <label class="check"><input type="checkbox" id="translate-en" /> Translate to English</label>
     </div>
     <div id="gemini-opts" hidden>
@@ -139,7 +145,7 @@
     <div id="support-links" class="support-links" hidden></div>
   </details>
 
-  <footer class="hint" id="footer-note">Layers are added to the active comp in one undo step (Edit › Undo).</footer>
+  <footer class="hint"><span id="footer-note">Layers are added to the active comp in one undo step (Edit › Undo).</span> <span id="plugin-version"></span></footer>
   <script src="panel.js"></script>
 </body>
 </html>

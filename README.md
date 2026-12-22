@@ -156,13 +156,17 @@ One panel works in both apps (Premiere Pro 2021+ and After Effects 2020+). Speec
 3. **Review**: Caption Doctor has already fixed the transcript. Edit any word, add word fixes, *Fix all issues* again or *Undo*.
 4. **Add**: pick a preset, animation, exit, sound effect, text case and height (the preview animates live), then:
    - **After Effects** → *Create caption layers*: one styled, animated text layer per caption, in one undo step.
-   - **Premiere Pro** → *Add captions to sequence*: an animated transparent PNG-sequence clip on the first free video track above your footage, an editable caption track, and sound effects on a free audio track. Nothing on the timeline is overwritten; the files go in a `Caption Studio` folder next to the project.
+   - **Premiere Pro** → *Add captions to sequence*: one animated transparent clip per caption (a short PNG sequence; repeated frames are hard links, so it uses little disk) on the first free video track above your footage, an editable caption track, and sound effects on a free audio track. Nothing on the timeline is overwritten; the files go in a `Caption Studio` folder next to the project.
 
 Long captions shrink automatically to stay inside the frame. Fonts that aren't installed fall back to Arial.
 
 **Sound effects** are generated in code (no audio files to license). The plugin saves the chosen sound as a small WAV in a `Caption Studio SFX` folder next to your project (or in Documents if the project isn't saved), imports it once, and adds an audio layer at the start of each caption (or only captions with highlight words). This needs *Preferences › Scripting & Expressions › Allow Scripts to Write Files and Access Network*; if it's off, the captions are still created and the panel tells you how to turn it on.
 
-**Download for users.** `npm run build` and `npm run build:vercel` package the plugin and serve it at `/downloads/caption-studio-pro-plugin.zip`; the landing page and the Premiere guide (`/guides/premiere-pro-auto-captions`) link to it. The zip contains the `caption-studio-pro` panel folder, **Install on Mac.command**, **Install on Windows.bat** (they copy the panel to Adobe's extensions folder and set `PlayerDebugMode` so unsigned panels load) and a README. On Vercel the panel's site link comes from `VERCEL_PROJECT_PRODUCTION_URL` (or `SITE_URL`).
+**Download for users (signed).** The *Plugin* GitHub workflow (`.github/workflows/plugin.yml`) builds the panel, signs it with Adobe's ZXPSignCmd on macOS and on Windows (Adobe recommends signing on the platform it's for), and on every push to `main` publishes `caption-studio-pro-mac.zip` and `caption-studio-pro-windows.zip` as the latest GitHub release (`plugin-v<version>`). The landing page's **Download for Mac / Windows** buttons link there. A signed panel loads without `PlayerDebugMode`, so the installers only turn that setting on for unsigned copies; each package also has an *If the panel is blank* script for the Adobe versions that still reject it, and the `.zxp` for ZXP installers.
+
+- Optional repository settings: variable `SITE_URL` (your live site, so the panel links to it and checks it for updates), and secrets `ZXP_CERT_BASE64` + `ZXP_CERT_PASSWORD` to sign every release with the same certificate (otherwise each build makes a new self-signed one).
+- To release a new version, raise `ExtensionBundleVersion` in `ae-plugin/CSXS/manifest.xml`. Installed panels read `/downloads/plugin-version.json` from the site and show an update banner.
+- `npm run build` and `npm run build:vercel` still serve an unsigned build for any OS at `/downloads/caption-studio-pro-plugin.zip`.
 
 **Installing it yourself while testing**:
 1. Build the panel and the zip:

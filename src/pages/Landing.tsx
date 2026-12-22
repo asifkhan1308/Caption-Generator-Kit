@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { hasSupport, startCheckout, useAppConfig } from "../lib/account";
 import AdSlot from "../components/AdSlot";
+import StyleShowcase from "../components/StyleShowcase";
 import SupportModal, { SupportCard } from "../components/SupportModal";
 import { proFeatureList } from "../components/UpgradeModal";
 
@@ -55,7 +56,7 @@ const PLUGIN_APPS = [
     short: "Pr",
     badge: "bg-[#2A0F3D] text-[#E9A3FF]",
     points: [
-      "Animated captions as a transparent clip on a free track above your footage",
+      "Each caption as its own animated, transparent clip on a free track: move or delete any of them",
       "Plus an editable caption track you can restyle in Premiere",
       "Sound effects placed on their own audio track",
       "Reads the audio straight from the clips on your sequence",
@@ -74,8 +75,16 @@ const PLUGIN_APPS = [
   },
 ];
 
+/** Signed packages are published as GitHub releases by .github/workflows/plugin.yml. */
+const PLUGIN_RELEASES =
+  (import.meta as any).env?.VITE_PLUGIN_RELEASES_URL || "https://github.com/asifkhan1308/Caption-Generator-Kit/releases";
+const PLUGIN_DOWNLOADS = [
+  { id: "download-mac", label: "Download for Mac", href: `${PLUGIN_RELEASES}/latest/download/caption-studio-pro-mac.zip` },
+  { id: "download-windows", label: "Download for Windows", href: `${PLUGIN_RELEASES}/latest/download/caption-studio-pro-windows.zip` },
+];
+
 const PLUGIN_STEPS = [
-  { title: "Install", body: "Unzip, then double-click “Install on Mac” or “Install on Windows”. Restart the app." },
+  { title: "Install", body: "Unzip, then double-click “Install on Mac” or “Install on Windows”. Restart the app. No settings to change." },
   { title: "Transcribe", body: "Window › Extensions › Caption Studio Pro. Pick the language or leave Auto, press Transcribe." },
   { title: "Fix & add", body: "Caption Doctor cleans timing and text automatically. Pick a style and add it to your timeline." },
 ];
@@ -227,20 +236,32 @@ export default function Landing() {
             </div>
           ))}
         </div>
-        <div className="mt-8 flex flex-col items-center gap-2">
-          <a
-            href="/downloads/caption-studio-pro-plugin.zip"
-            download
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#30D158] hover:bg-[#28b84c] text-black text-sm font-semibold"
-            id="download-plugin"
-          >
-            <Download className="w-4 h-4" /> Download the free plugin (Mac &amp; Windows)
-          </a>
-          <p className="text-xs text-[#86868B]">
-            Needs Premiere Pro or After Effects 2024+ for on-computer transcription ·{" "}
-            <a href="/guides/premiere-pro-auto-captions" className="underline hover:text-[#F5F5F7]">Install guide</a>
+        <div className="mt-8 flex flex-col items-center gap-3">
+          <div className="flex flex-col sm:flex-row gap-3">
+            {PLUGIN_DOWNLOADS.map((d) => (
+              <a
+                key={d.id}
+                id={d.id}
+                href={d.href}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#30D158] hover:bg-[#28b84c] text-black text-sm font-semibold"
+              >
+                <Download className="w-4 h-4" /> {d.label}
+              </a>
+            ))}
+          </div>
+          <p className="text-xs text-[#86868B] text-center">
+            Signed by the developer · Needs Premiere Pro or After Effects 2024+ for on-computer transcription ·{" "}
+            <a href="/guides/premiere-pro-auto-captions" className="underline hover:text-[#F5F5F7]">Install guide</a> ·{" "}
+            <a href="/downloads/caption-studio-pro-plugin.zip" id="download-plugin" download className="underline hover:text-[#F5F5F7]">
+              Unsigned build (any OS)
+            </a>
           </p>
         </div>
+      </section>
+
+      <section id="styles" className="max-w-5xl mx-auto px-6 py-16 scroll-mt-16">
+        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-center mb-10">See the styles move</h2>
+        <StyleShowcase />
       </section>
 
       <section id="features" className="max-w-6xl mx-auto px-6 py-16 scroll-mt-16">

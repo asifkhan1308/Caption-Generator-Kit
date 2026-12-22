@@ -123,12 +123,13 @@ ${cta}`,
 <p>Premiere Pro can transcribe speech, but its captions are plain text with no animation. The free ${APP} panel adds the animated, word-timed captions people expect on Reels, Shorts and TikTok, and it works in After Effects too.</p>
 <h2>1. Download and install</h2>
 <ol>
-<li><a href="/downloads/caption-studio-pro-plugin.zip">Download the plugin</a> and unzip it.</li>
+<li>Download the plugin for <a href="https://github.com/asifkhan1308/Caption-Generator-Kit/releases/latest/download/caption-studio-pro-mac.zip">Mac</a> or <a href="https://github.com/asifkhan1308/Caption-Generator-Kit/releases/latest/download/caption-studio-pro-windows.zip">Windows</a> and unzip it.</li>
 <li><strong>Mac:</strong> double-click <em>Install on Mac.command</em>. If macOS blocks it, right-click it and choose <em>Open</em>.</li>
 <li><strong>Windows:</strong> double-click <em>Install on Windows.bat</em>.</li>
 <li>Restart Premiere Pro or After Effects, then open <em>Window &rarr; Extensions &rarr; Caption Studio Pro</em>.</li>
 </ol>
-<p>The installer copies the panel to Adobe's extensions folder and turns on the setting that lets Adobe apps load panels not bought from Adobe Exchange (<code>PlayerDebugMode</code>). To install by hand, copy the <code>caption-studio-pro</code> folder to <code>~/Library/Application Support/Adobe/CEP/extensions/</code> on a Mac or <code>%APPDATA%\\Adobe\\CEP\\extensions\\</code> on Windows, and set that key yourself.</p>
+<p>These downloads are signed, so Premiere Pro and After Effects load the panel without any extra settings. If the panel opens blank (some Adobe versions are strict about panels that don't come from Adobe Exchange), run <em>If the panel is blank</em> from the same folder and restart the app. You can also install <code>caption-studio-pro.zxp</code> with a ZXP installer, or copy the <code>caption-studio-pro</code> folder to <code>~/Library/Application Support/Adobe/CEP/extensions/</code> on a Mac or <code>%APPDATA%\\Adobe\\CEP\\extensions\\</code> on Windows.</p>
+<p>The panel tells you when a new version is available.</p>
 <h2>2. Transcribe your sequence</h2>
 <p>Open the sequence and press <em>Transcribe</em>. The panel reads the audio of the clips on your unmuted tracks, so there's nothing to export. Leave the language on <em>Auto-detect</em> or choose one of 99 languages, including Hindi, Tamil, Telugu, Bengali, Urdu, Spanish, Arabic, Indonesian and Japanese. Tick <em>Translate to English</em> to get English captions from any language.</p>
 <p>The first run downloads the speech model (Whisper) once: 40&nbsp;MB for <em>Fast</em>, 80&nbsp;MB for <em>Balanced</em> or 250&nbsp;MB for <em>Accurate</em>. After that it works with no internet, and your audio never leaves your computer.</p>

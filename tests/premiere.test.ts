@@ -168,6 +168,22 @@ test("premiere.jsx skips a lower empty track that sits under used ones", () => {
   assert.ok(!calls.some((c) => /V2\.overwrite/.test(c)));
 });
 
+test("premiere.jsx places one overlay clip per caption on one free track", () => {
+  const { ctx, calls } = loadPremiere({ videoUsed: [0] });
+  const clips = [
+    { first: "/out/c001_00000.png", start: 0.5, duration: 1.2 },
+    { first: "/out/c002_00000.png", start: 2, duration: 0.8 },
+  ];
+  const r = JSON.parse(ctx.csp_pr_placeOverlays(JSON.stringify(clips), 25));
+  assert.equal(r.ok, true);
+  assert.equal(r.count, 2);
+  assert.equal(r.track, 2);
+  assert.deepEqual(
+    calls.filter((c) => /overwrite/.test(c)),
+    ["V2.overwrite(c001_00000.png@0.5)", "V2.overwrite(c002_00000.png@2)"]
+  );
+});
+
 test("premiere.jsx places sound effects on a free audio track", () => {
   const { ctx, calls } = loadPremiere({ audioUsed: [0] });
   const r = JSON.parse(ctx.csp_pr_placeSfx("/out/sfx-pop.wav", JSON.stringify([0.5, 1.25, 3])));

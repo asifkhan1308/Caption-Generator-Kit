@@ -69,6 +69,8 @@ fs.writeFileSync(
       version: 3,
       overrides,
       routes: [
+        // installed plugins read /downloads/plugin-version.json to offer updates
+        { src: "^/downloads/(.*)$", headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300" }, continue: true },
         { handle: "filesystem" },
         { src: "^/api(?:/.*)?$", dest: "/api" },
         { src: "^/ads\\.txt$", dest: "/api" },

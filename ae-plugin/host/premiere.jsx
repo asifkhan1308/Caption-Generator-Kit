@@ -156,23 +156,39 @@ function csp_pr_addCaptionTrack(srtPath) {
 }
 
 /**
- * Imports a numbered PNG sequence (transparent animated captions) and places
- * it on a free video track at `start` seconds.
+ * Imports one numbered PNG sequence per caption (transparent, animated) and
+ * places them all on one free video track. `clipsJson` is
+ * [{ first: firstFramePath, start: seconds }]. One clip per caption keeps the
+ * files small (no blank frames) and lets editors move or delete captions.
  */
-function csp_pr_placeOverlay(firstFramePath, fps, start, duration) {
+function csp_pr_placeOverlays(clipsJson, fps) {
   try {
     var seq = csp_pr_seq();
     if (!seq) return csp_json({ ok: false, error: "Open a sequence in the Timeline first." });
-    var item = csp_pr_import(firstFramePath, true);
-    try { item.setOverrideFrameRate(fps); } catch (e1) {}
-    var track = csp_pr_freeTrack(seq.videoTracks, start, start + duration, true);
-    track.overwriteClip(item, csp_pr_time(start));
+    var clips = eval("(" + clipsJson + ")");
+    if (!clips.length) return csp_json({ ok: true, count: 0, track: 0 });
+    var from = clips[0].start, to = 0;
+    for (var i = 0; i < clips.length; i++) {
+      if (clips[i].start < from) from = clips[i].start;
+      if (clips[i].start + clips[i].duration > to) to = clips[i].start + clips[i].duration;
+    }
+    var track = csp_pr_freeTrack(seq.videoTracks, from, to, true);
+    for (var j = 0; j < clips.length; j++) {
+      var item = csp_pr_import(clips[j].first, true);
+      try { item.setOverrideFrameRate(fps); } catch (e1) {}
+      track.overwriteClip(item, csp_pr_time(clips[j].start));
+    }
     var idx = 0;
-    for (var i = 0; i < seq.videoTracks.numTracks; i++) if (seq.videoTracks[i] === track) idx = i;
-    return csp_json({ ok: true, track: idx + 1, name: item.name });
+    for (var k = 0; k < seq.videoTracks.numTracks; k++) if (seq.videoTracks[k] === track) idx = k;
+    return csp_json({ ok: true, track: idx + 1, count: clips.length });
   } catch (e) {
     return csp_json({ ok: false, error: e.message || e.toString() });
   }
+}
+
+/** One overlay clip (kept for older panels). */
+function csp_pr_placeOverlay(firstFramePath, fps, start, duration) {
+  return csp_pr_placeOverlays(csp_json([{ first: firstFramePath, start: start, duration: duration }]), fps);
 }
 
 /** Places one sound-effect file at each time (seconds) on a free audio track. */

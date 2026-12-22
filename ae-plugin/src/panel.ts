@@ -19,10 +19,12 @@ import { drawCaption, activeCaptionAt, REFERENCE_HEIGHT } from "../../shared/ren
 import { parseSubtitles, toSrt } from "../../shared/subtitles";
 import type { PresetStyle } from "../../src/types";
 import { decodeAudioFile, encodeWav16, resample, toBase64 } from "./audio";
+import { compareVersions } from "./version";
 import { downloadedModels, offlineSupported, transcribeOffline, type OfflineModel } from "./offline";
 import { browserDecode, mixTimeline, RATE } from "./premiereAudio";
 
 declare const __DEFAULT_SERVER_URL__: string;
+declare const __PLUGIN_VERSION__: string;
 declare const __SUPPORT_UPI__: string;
 
 type Caption = { id: string; text: string; start: number; end: number };
@@ -322,6 +324,59 @@ async function getAudio(): Promise<Float32Array> {
   }
 }
 
+// ---------- Updates ----------
+
+/** GET a small JSON file with Node (no CORS from the panel's file:// page). */
+function getJson(url: string, timeoutMs = 5000): Promise<any> {
+  return new Promise((resolve, reject) => {
+    let lib: any;
+    try {
+      lib = nodeRequire(url.startsWith("https:") ? "https" : "http");
+    } catch (e) {
+      return reject(e);
+    }
+    const req = lib.get(url, { timeout: timeoutMs }, (res: any) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        return getJson(new URL(res.headers.location, url).toString(), timeoutMs).then(resolve, reject);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (d: string) => (body += d.length + body.length < 65536 ? d : ""));
+      res.on("end", () => {
+        try {
+          resolve(JSON.parse(body));
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+  });
+}
+
+/** Shows a banner when the website has a newer plugin. Silent on any failure. */
+async function checkForUpdate() {
+  $("plugin-version").textContent = `v${__PLUGIN_VERSION__}`;
+  const site = serverUrl();
+  if (/localhost|127\.0\.0\.1/.test(site)) return;
+  try {
+    const info = await getJson(`${site}/downloads/plugin-version.json`);
+    if (typeof info?.version !== "string" || compareVersions(info.version, __PLUGIN_VERSION__) <= 0) return;
+    $("update-text").textContent = `Caption Studio ${info.version} is available (you have ${__PLUGIN_VERSION__}).`;
+    $("update-banner").hidden = false;
+    const link = typeof info.download === "string" ? new URL(info.download, site + "/").toString() : site;
+    $("update-get").onclick = () => openUrl(link);
+  } catch {
+    /* offline or no site: nothing to say */
+  }
+}
+
 // ---------- Transcription ----------
 
 function engine(): "offline" | "whisper" | "gemini" {
@@ -345,6 +400,36 @@ function labelModels() {
   for (const o of Array.from(sel.options)) {
     o.textContent = `${names[o.value]} (${have.has(o.value as OfflineModel) ? "downloaded" : sizes[o.value]})`;
   }
+  updateModelNote(have);
+}
+
+/** Languages the small models handle noticeably worse than English. */
+const HARD_LANGUAGES = new Set(["hi", "ta", "te", "bn", "ur", "mr", "gu", "kn", "ml", "pa", "ne", "si", "my", "km", "lo", "am", "yo", "sw", "th", "vi", "ar", "fa"]);
+
+/** Tells the user what the next transcription will download, and when a bigger model helps. */
+function updateModelNote(have = safeDownloaded()) {
+  const note = $("model-note");
+  const btn = $("transcribe");
+  const model = ($("whisper-model") as HTMLSelectElement).value;
+  const lang = ($("spoken-language") as HTMLSelectElement).value;
+  const names: Record<string, string> = { tiny: "Fast", base: "Balanced", small: "Accurate" };
+  const sizes: Record<string, string> = { tiny: "40 MB", base: "80 MB", small: "250 MB" };
+  const parts: string[] = [];
+  const offline = engine() === "offline";
+  const needsDownload = offline && !have.has(model as OfflineModel);
+  if (offline) {
+    parts.push(
+      needsDownload
+        ? `${names[model]} isn't downloaded yet: the first transcription downloads about ${sizes[model]} once, then it works offline.`
+        : `${names[model]} is downloaded and works offline.`
+    );
+  }
+  if (model !== "small" && HARD_LANGUAGES.has(lang)) {
+    parts.push("For this language, Accurate gives much better captions than the smaller models.");
+  }
+  note.textContent = parts.join(" ");
+  note.hidden = !parts.length;
+  btn.textContent = needsDownload ? `Download ${names[model]} (${sizes[model]}) & transcribe` : "Transcribe";
 }
 
 function safeDownloaded(): Set<OfflineModel> {
@@ -578,8 +663,19 @@ function canvasPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   );
 }
 
-/** Renders the animated captions as a transparent PNG sequence. */
-async function renderOverlay(dir: string, style: PresetStyle): Promise<{ first: string; duration: number }> {
+interface OverlayClip {
+  first: string;
+  start: number;
+  duration: number;
+}
+
+/**
+ * Renders each caption as its own short transparent PNG sequence (one folder
+ * per caption). Frames between captions aren't written at all, and frames
+ * that repeat the one before (the caption holding still) are hard links, so
+ * they take no extra disk space.
+ */
+async function renderOverlay(dir: string, style: PresetStyle): Promise<{ clips: OverlayClip[]; bytes: number }> {
   const fs = nodeRequire("fs");
   const path = nodeRequire("path");
   const t = timeline!;
@@ -587,40 +683,51 @@ async function renderOverlay(dir: string, style: PresetStyle): Promise<{ first: 
   canvas.width = Math.round(t.width / 2) * 2;
   canvas.height = Math.round(t.height / 2) * 2;
   const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
-  const list = captions.filter((c) => c.text.trim());
-  const end = Math.max(...list.map((c) => c.end)) + 0.1;
+  const list = captions.filter((c) => c.text.trim()).sort((a, b) => a.start - b.start);
   const fps = t.fps || 30;
-  const frames = Math.ceil(end * fps);
-  const blank = await canvasPng(canvas);
-  let lastHash = -1;
-  let lastPng = blank;
-  const name = (i: number) => path.join(dir, `captions_${String(i).padStart(5, "0")}.png`);
   const px = canvas.height / REFERENCE_HEIGHT;
+  const total = list.reduce((n, c) => n + Math.max(1, Math.round((c.end - c.start) * fps)), 0);
+  const clips: OverlayClip[] = [];
+  let bytes = 0;
+  let doneFrames = 0;
 
-  for (let f = 0; f < frames; f++) {
-    if (cancelled) throw new Error("Cancelled.");
-    const time = f / fps;
-    const cap = activeCaptionAt(list, time);
-    let png = blank;
-    if (cap) {
+  for (let i = 0; i < list.length; i++) {
+    const cap = list[i];
+    const first = Math.round(cap.start * fps);
+    // never run into the next caption's first frame
+    const nextStart = i + 1 < list.length ? Math.round(list[i + 1].start * fps) : Infinity;
+    const last = Math.min(Math.max(first + 1, Math.round(cap.end * fps)), Math.max(first + 1, nextStart));
+    const folder = path.join(dir, "frames", `c${String(i + 1).padStart(4, "0")}`);
+    fs.mkdirSync(folder, { recursive: true });
+    const name = (n: number) => path.join(folder, `caption_${String(n).padStart(5, "0")}.png`);
+    let lastHash = -1;
+    for (let f = first; f < last; f++) {
+      if (cancelled) throw new Error("Cancelled.");
+      const n = f - first;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawCaption(ctx, cap, time, style, canvas.width, canvas.height, px);
-      // Most frames repeat the one before (the caption is still): reuse it.
+      // sample mid-frame so the first frame already shows the entrance starting
+      drawCaption(ctx, cap, Math.max(cap.start, f / fps), style, canvas.width, canvas.height, px);
       const h = hash32(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
-      if (h === lastHash) png = lastPng;
-      else {
-        png = await canvasPng(canvas);
+      if (h === lastHash && n > 0) {
+        try {
+          fs.linkSync(name(n - 1), name(n));
+        } catch {
+          fs.copyFileSync(name(n - 1), name(n));
+        }
+      } else {
+        const png = await canvasPng(canvas);
+        fs.writeFileSync(name(n), png);
+        bytes += png.length;
         lastHash = h;
-        lastPng = png;
       }
-    } else lastHash = -1;
-    fs.writeFileSync(name(f), png);
-    if (f % 15 === 0) {
-      setStatus("create-msg", `Rendering animated captions… ${Math.round((f / frames) * 100)}%`);
-      await new Promise((r) => setTimeout(r, 0));
+      if (++doneFrames % 15 === 0) {
+        setStatus("create-msg", `Rendering animated captions… ${Math.round((doneFrames / total) * 100)}%`);
+        await new Promise((r) => setTimeout(r, 0));
+      }
     }
+    clips.push({ first: name(0), start: first / fps, duration: (last - first) / fps });
   }
-  return { first: name(0), duration: frames / fps };
+  return { clips, bytes };
 }
 
 async function createPremiere() {
@@ -649,10 +756,10 @@ async function createPremiere() {
   }
 
   if (doOverlay) {
-    const { first, duration } = await renderOverlay(dir, style);
-    setStatus("create-msg", "Placing the animated captions…");
-    const r = await hostJson(`csp_pr_placeOverlay(${JSON.stringify(first)}, ${timeline.fps}, 0, ${duration})`);
-    if (r.ok) done.push(`animated captions on V${r.track}`);
+    const { clips, bytes } = await renderOverlay(dir, style);
+    setStatus("create-msg", `Placing ${clips.length} animated captions…`);
+    const r = await hostJson(`csp_pr_placeOverlays(${JSON.stringify(JSON.stringify(clips))}, ${timeline.fps})`);
+    if (r.ok) done.push(`${r.count} animated captions on V${r.track} (${(bytes / 1048576).toFixed(1)} MB)`);
     else problems.push(r.error);
   }
 
@@ -790,6 +897,8 @@ function init() {
   const radio = document.querySelector<HTMLInputElement>(`input[name=engine][value=${eng}]`);
   if (radio) radio.checked = true;
   document.querySelectorAll("input[name=engine]").forEach((r) => r.addEventListener("change", syncEngine));
+  $("whisper-model").addEventListener("change", () => updateModelNote());
+  $("spoken-language").addEventListener("change", () => updateModelNote());
   syncEngine();
 
   for (const [id, key] of [
@@ -853,6 +962,7 @@ function init() {
   sizePreview();
   startPreview();
   refreshServer();
+  checkForUpdate();
   (HOST === "PPRO" ? loadPremiereHost() : Promise.resolve())
     .catch((e) => setStatus("comp-info", `Couldn't load the Premiere Pro script: ${e.message}`, "error"))
     .then(refreshTimeline);

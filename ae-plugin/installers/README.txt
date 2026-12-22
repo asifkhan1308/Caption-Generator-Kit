@@ -5,11 +5,15 @@ INSTALL
   Windows: double-click "Install on Windows.bat"
   Then restart the app and open Window > Extensions > Caption Studio Pro.
 
-MANUAL INSTALL
-  Copy the "caption-studio-pro" folder to:
+IF THE PANEL IS BLANK
+  Run "If the panel is blank" for your system, then restart the app.
+
+OTHER WAYS TO INSTALL
+  caption-studio-pro.zxp (signed builds) works with ZXP installers such as
+  aescripts ZXP Installer or Anastasiy's Extension Manager.
+  Or copy the "caption-studio-pro" folder to:
     Mac:     ~/Library/Application Support/Adobe/CEP/extensions/
     Windows: %APPDATA%\Adobe\CEP\extensions\
-  and set PlayerDebugMode to 1 (see the website guide).
 
 NEEDS
   After Effects or Premiere Pro 2024 or newer for on-computer transcription.
