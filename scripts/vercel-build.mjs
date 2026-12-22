@@ -47,11 +47,25 @@ fs.writeFileSync(
     2
   )
 );
+// Clean URLs for the static content pages: /guides/x -> guides/x.html
+const overrides = {};
+(function walk(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walk(full);
+    else if (e.name.endsWith(".html") && e.name !== "index.html") {
+      const rel = path.relative(path.join(out, "static"), full).split(path.sep).join("/");
+      overrides[rel] = { path: rel.slice(0, -5), contentType: "text/html; charset=utf-8" };
+    }
+  }
+})(path.join(out, "static"));
+
 fs.writeFileSync(
   path.join(out, "config.json"),
   JSON.stringify(
     {
       version: 3,
+      overrides,
       routes: [
         { handle: "filesystem" },
         { src: "^/api(?:/.*)?$", dest: "/api" },

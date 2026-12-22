@@ -138,7 +138,12 @@ function openExternal(url: string) {
 function renderSupport(cfg: any) {
   const s = cfg?.support;
   const box = $("support");
-  if (!s || !(s.qrUrl || s.upiId || s.link)) {
+  const links: { label: string; url: string }[] = s?.links?.length
+    ? s.links
+    : s?.link
+      ? [{ label: s.linkLabel || "Support on the web", url: s.link }]
+      : [];
+  if (!s || !(s.qrUrl || s.upiId || links.length)) {
     box.hidden = true;
     return;
   }
@@ -150,10 +155,16 @@ function renderSupport(cfg: any) {
   const upi = $("support-upi");
   upi.hidden = !s.upiId;
   upi.textContent = s.upiId ? `UPI: ${s.upiId}` : "";
-  const link = $("support-link") as HTMLButtonElement;
-  link.hidden = !s.link;
-  link.textContent = s.linkLabel || "Support on the web";
-  link.onclick = () => openExternal(s.link);
+  const box2 = $("support-links");
+  box2.innerHTML = "";
+  for (const l of links) {
+    const b = document.createElement("button");
+    b.className = "primary";
+    b.textContent = l.label;
+    b.onclick = () => openExternal(l.url);
+    box2.appendChild(b);
+  }
+  box2.hidden = !links.length;
   // Open the card once per day so people see it without it nagging.
   const today = new Date().toISOString().slice(0, 10);
   if (store.get("supportSeen") !== today) {
@@ -183,11 +194,26 @@ async function refreshAccount() {
     document.querySelectorAll<HTMLElement>("span.pro").forEach((el) => (el.hidden = free));
 
     const gem = document.querySelector<HTMLInputElement>('input[name=engine][value=gemini]')!;
+    const wsp = document.querySelector<HTMLInputElement>('input[name=engine][value=whisper]')!;
+    const hasWhisper = config.serverWhisper !== false;
     gem.disabled = !config.cloudTranscription;
+    wsp.disabled = !hasWhisper;
     $("gemini-off").hidden = !!config.cloudTranscription;
-    if (!config.cloudTranscription && gem.checked) {
-      document.querySelector<HTMLInputElement>('input[name=engine][value=whisper]')!.checked = true;
+    $("whisper-off").hidden = hasWhisper;
+    if (!config.cloudTranscription && gem.checked && hasWhisper) {
+      wsp.checked = true;
       syncEngine();
+    } else if (!hasWhisper && wsp.checked && config.cloudTranscription) {
+      gem.checked = true;
+      syncEngine();
+    }
+    if (!hasWhisper && !config.cloudTranscription) {
+      setStatus(
+        "account-msg",
+        "This server can't transcribe: it has no Whisper and no Gemini key. Add GEMINI_API_KEY to the server, or use a server you run with npm start.",
+        "error"
+      );
+      ($("account") as HTMLDetailsElement).open = true;
     }
   } catch (e: any) {
     badge.textContent = "Offline";
@@ -283,7 +309,11 @@ async function transcribe() {
     setStatus("status", `Done: ${captions.length} captions${lang ? ` · detected ${lang}` : ""}.`, "ok");
   } catch (err: any) {
     setStatus("status", err.message || String(err), "error");
-    if (["quota_exceeded", "pro_required", "clip_too_long"].includes(err.code)) ($("account") as HTMLDetailsElement).open = true;
+    if (err.code === "whisper_unavailable") {
+      setStatus("status", "This server can't run Whisper. Switch to Gemini, or use a server you run yourself.", "error");
+      $("whisper-off").hidden = false;
+    }
+    if (["quota_exceeded", "pro_required", "clip_too_long", "whisper_unavailable"].includes(err.code)) ($("account") as HTMLDetailsElement).open = true;
   } finally {
     if (audioPath) {
       try {

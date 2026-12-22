@@ -61,7 +61,7 @@ Free mode is on by default (`FREE_MODE=true`). Everyone gets every feature, incl
 
 **Support the developer (your QR code):** it's already set up with your UPI QR (`public/support-qr.png`) and UPI ID `aafatkhan666-1@okicici`. On phones there's also a "Pay with UPI app" button. To change it:
 1. Replace `public/support-qr.png` (`.jpg`, `.webp` and `.svg` work too). No rebuild is needed.
-2. Optionally set `SUPPORT_UPI_ID`, `SUPPORT_LINK_URL` (Buy Me a Coffee, PayPal, Ko-fi…) and `SUPPORT_MESSAGE` in `.env`.
+2. Optionally set `SUPPORT_UPI_ID`, `SUPPORT_PAYPAL`, `SUPPORT_KOFI`, `SUPPORT_BMC` (a username or link each, shown as "Outside India? Pay by card"), `SUPPORT_LINK_URL` and `SUPPORT_MESSAGE` in `.env`.
 3. Restart. A ❤ **Support** button appears in the studio header, landing page and footer, and in the AE plugin. After each video render, a small "Your video is ready" note asks for support. The default message says the tool is kept free and that support keeps it that way.
 
 **Ads**, in three spots: a banner on the landing page and under the studio, a box in the Export panel, and one shown while a video renders.
@@ -137,6 +137,12 @@ The repo deploys to Vercel as-is: import it in Vercel (or push to a linked repo)
 - **After Effects plugin:** server-side Whisper is too big for a Vercel function, so it is off there. Point the plugin at Vercel only if you set `GEMINI_API_KEY` in Vercel and pick Gemini in the panel; otherwise run the server elsewhere (`npm start` on any VPS) for the plugin.
 - **Data:** Vercel has no lasting disk, so fair-use counters and license keys live in `/tmp` and reset now and then. That is fine in free mode; for paid plans, host with a real disk (`DATA_DIR`).
 - **Upload size:** Vercel caps requests at 4.5 MB, which limits Gemini uploads to a few minutes of audio.
+- **Settings to add in Vercel** (*Project › Settings › Environment Variables*, then redeploy): `CONTACT_EMAIL` for the Contact page, and optionally `SUPPORT_PAYPAL` / `SUPPORT_KOFI` / `SUPPORT_BMC`, `GEMINI_API_KEY`.
+- **Plugin pointing at your site:** build it with your address baked in, `npm run package:plugin -- --server=https://your-site.vercel.app`. The panel then greys out Whisper and explains what to do if the server can't run it.
+
+## 4c. Guides, About, Privacy and Contact pages
+
+Every build writes static pages that search engines and AdSense reviewers can read without JavaScript: `/guides` (5 how-to articles), `/about`, `/privacy` (with Google's required ad-cookie wording), `/contact`, plus `/robots.txt` and `/sitemap.xml`. Edit or add articles in `shared/sitePages.ts`. Submit `/sitemap.xml` in Google Search Console to get them indexed.
 
 ## 5. The After Effects plugin
 
@@ -190,7 +196,8 @@ Everything is optional. Copy `.env.example` to `.env` and uncomment what you nee
 | `FREE_MODE`, `FREE_MODE_MONTHLY_MINUTES` | Everything free (default on) and the per-visitor monthly minutes |
 | `ADSENSE_CLIENT`, `ADSENSE_SLOT_*` | Google AdSense ads |
 | `SPONSOR_IMAGE_URL`, `SPONSOR_LINK_URL`, `SPONSOR_LABEL` | A direct sponsor banner |
-| `SUPPORT_QR_URL`, `SUPPORT_UPI_ID`, `SUPPORT_LINK_URL`, `SUPPORT_LINK_LABEL`, `SUPPORT_NAME`, `SUPPORT_MESSAGE` | The "Support the developer" card (or drop your QR at `public/support-qr.png`) |
+| `SUPPORT_QR_URL`, `SUPPORT_UPI_ID`, `SUPPORT_PAYPAL`, `SUPPORT_KOFI`, `SUPPORT_BMC`, `SUPPORT_LINK_URL`, `SUPPORT_LINK_LABEL`, `SUPPORT_NAME`, `SUPPORT_MESSAGE` | The "Support the developer" card (or drop your QR at `public/support-qr.png`) |
+| `CONTACT_EMAIL`, `SITE_URL` | Email on the Contact page; absolute site URL for the sitemap (auto on Vercel) |
 
 ---
 
@@ -211,7 +218,7 @@ Everything is optional. Copy `.env.example` to `.env` and uncomment what you nee
 ## For developers
 
 ```bash
-npm test             # 46 tests: free mode, ads & support settings, metering, caption grouping, AE script in a mock After Effects
+npm test             # 52 tests: free mode, ads & support settings, metering, caption grouping, AE script in a mock After Effects
                      # (every style × animation × exit, sound-effect files byte-for-byte),
                      # sound synthesis, plugin audio decoding vs ffmpeg, plugin render logic
 npm run lint         # TypeScript check

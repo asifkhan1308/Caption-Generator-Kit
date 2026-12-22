@@ -50,13 +50,14 @@ export interface SupportConfig {
   upiId: string;
   link: string;
   linkLabel: string;
+  links?: { label: string; url: string }[];
   name: string;
   message: string;
 }
 
 /** True when the support card has something to show (QR, UPI or link). */
 export function hasSupport(s?: SupportConfig | null): s is SupportConfig {
-  return !!s && !!(s.qrUrl || s.upiId || s.link);
+  return !!s && !!(s.qrUrl || s.upiId || s.link || s.links?.length);
 }
 
 const LICENSE_KEY = "csp.licenseKey";

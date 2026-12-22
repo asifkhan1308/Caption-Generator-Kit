@@ -39,7 +39,7 @@ export function SupportCard({ compact = false }: { compact?: boolean }) {
           />
         </div>
       )}
-      {s.qrUrl && <p className="mt-2 text-[11px] text-[#86868B]">Scan with any UPI / payment app</p>}
+      {s.qrUrl && <p className="mt-2 text-[11px] text-[#86868B]">In India: scan with any UPI app</p>}
       {s.upiId && (
         <button
           type="button"
@@ -62,16 +62,22 @@ export function SupportCard({ compact = false }: { compact?: boolean }) {
           </a>
         </div>
       )}
-      {s.link && (
-        <div className="mt-4">
-          <a
-            href={s.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF375F] hover:bg-[#E0304F] text-white text-sm font-medium"
-          >
-            {s.linkLabel} <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+      {(s.links?.length ? s.links : s.link ? [{ label: s.linkLabel, url: s.link }] : []).length > 0 && (
+        <div className="mt-5" id="support-links">
+          {(s.qrUrl || s.upiId) && <p className="text-[11px] text-[#86868B]">Outside India? Pay by card:</p>}
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            {(s.links?.length ? s.links : [{ label: s.linkLabel, url: s.link }]).map((l) => (
+              <a
+                key={l.url}
+                href={l.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF375F] hover:bg-[#E0304F] text-white text-sm font-medium"
+              >
+                {l.label} <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            ))}
+          </div>
         </div>
       )}
     </div>

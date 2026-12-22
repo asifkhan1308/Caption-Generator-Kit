@@ -26,8 +26,33 @@ export interface SupportConfig {
   upiId: string;
   link: string;
   linkLabel: string;
+  /** Ways to pay from outside India (PayPal, Ko-fi, Buy Me a Coffee, your own link) */
+  links: { label: string; url: string }[];
   name: string;
   message: string;
+}
+
+/** Accepts a full URL, "paypal.me/you" style, or a bare username for a known service. */
+function serviceUrl(v: string | undefined, host: string): string {
+  const s = clean(v, 200);
+  if (!s) return "";
+  if (/^https?:\/\//i.test(s)) return s;
+  if (s.toLowerCase().startsWith(host)) return "https://" + s;
+  return /^[\w.-]{1,60}$/.test(s) ? `https://${host}/${s.replace(/^@/, "")}` : "";
+}
+
+/** International payment links, in the order shown. */
+export function supportLinks(): { label: string; url: string }[] {
+  const links = [
+    { label: "PayPal", url: serviceUrl(process.env.SUPPORT_PAYPAL, "paypal.me") },
+    { label: "Ko-fi", url: serviceUrl(process.env.SUPPORT_KOFI, "ko-fi.com") },
+    { label: "Buy me a coffee", url: serviceUrl(process.env.SUPPORT_BMC, "buymeacoffee.com") },
+    {
+      label: clean(process.env.SUPPORT_LINK_LABEL, 40) || "Support on the web",
+      url: httpUrl(process.env.SUPPORT_LINK_URL),
+    },
+  ];
+  return links.filter((l) => l.url);
 }
 
 /** The developer's AdSense publisher id; ADSENSE_CLIENT overrides it ("" turns ads off). */
@@ -72,6 +97,7 @@ export function supportConfig(roots: string[]): SupportConfig {
     upiId: clean(process.env.SUPPORT_UPI_ID ?? DEFAULT_UPI_ID, 80),
     link: httpUrl(process.env.SUPPORT_LINK_URL),
     linkLabel: clean(process.env.SUPPORT_LINK_LABEL, 40) || "Support on the web",
+    links: supportLinks(),
     name: clean(process.env.SUPPORT_NAME ?? DEFAULT_NAME, 60),
     message:
       clean(process.env.SUPPORT_MESSAGE, 600) ||

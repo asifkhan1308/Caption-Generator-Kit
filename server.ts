@@ -513,7 +513,10 @@ async function startServer() {
       return html.includes("google-adsense-account") ? html : html.replace("</head>", adsenseHeadTags() + "</head>");
     };
     app.get(["/", "/index.html"], (_req, res) => res.type("html").send(indexHtml()));
-    app.use(express.static(distPath, { index: false }));
+    // extensions: /guides/x serves guides/x.html (the static content pages).
+    // /guides is both a page (guides.html) and a folder, so it needs its own route.
+    app.get("/guides", (_req, res) => res.sendFile(path.join(distPath, "guides.html")));
+    app.use(express.static(distPath, { index: false, extensions: ["html"] }));
     // Files dropped into public/ after the build (e.g. support-qr.png) are
     // served too, so changing the QR needs no rebuild.
     app.use(express.static(path.join(process.cwd(), "public")));

@@ -5,11 +5,33 @@ export type { WhisperModelSize };
 
 export const LOCAL_MODELS: { id: WhisperModelSize; label: string; size: string; note: string }[] = [
   { id: "tiny", label: "Fast", size: "~40 MB", note: "Quickest, good for clear speech" },
-  { id: "base", label: "Balanced", size: "~80 MB", note: "Recommended" },
+  { id: "base", label: "Balanced", size: "~80 MB", note: "Good all-rounder" },
   { id: "small", label: "Accurate", size: "~250 MB", note: "Best for accents & mixed languages" },
 ];
 
 export { SPOKEN_LANGUAGES } from "./spokenLanguages";
+
+/** Phones and low-memory computers start on the small, fast model. */
+export function recommendedModel(): WhisperModelSize {
+  const mem = (navigator as any).deviceMemory as number | undefined;
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  return mobile || (mem !== undefined && mem <= 4) ? "tiny" : "base";
+}
+
+/** Models already in the browser's cache (no download needed). */
+export async function cachedModels(): Promise<Set<WhisperModelSize>> {
+  const out = new Set<WhisperModelSize>();
+  try {
+    const cache = await caches.open("transformers-cache");
+    for (const req of await cache.keys()) {
+      const m = req.url.match(/whisper-(tiny|base|small)(?:_timestamped)?\/.*\.onnx/);
+      if (m) out.add(m[1] as WhisperModelSize);
+    }
+  } catch {
+    // no Cache API (private mode, old browser): show sizes instead
+  }
+  return out;
+}
 
 let worker: Worker | null = null;
 let busy = false;
