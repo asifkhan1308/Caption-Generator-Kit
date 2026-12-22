@@ -96,7 +96,7 @@ ${cta}`,
 <h2>Two ways to use it</h2>
 <ul>
 <li><strong>From the website:</strong> caption your video in the <a href="/app">editor</a>, then choose <em>After Effects</em> export. You get a <code>.jsx</code> script. In After Effects, open your composition and run <em>File &rarr; Scripts &rarr; Run Script File</em>.</li>
-<li><strong>With the panel:</strong> install the free After Effects panel, open <em>Window &rarr; Extensions &rarr; Caption Studio Pro</em>, pick the audio layer and click <em>Create caption layers</em>.</li>
+<li><strong>With the panel:</strong> <a href="/downloads/caption-studio-pro-plugin.zip">download the free plugin</a>, run its installer, open <em>Window &rarr; Extensions &rarr; Caption Studio Pro</em> and press <em>Transcribe</em>. Speech recognition runs on your computer, so no upload or API key is needed. Then click <em>Create caption layers</em>. The <a href="/guides/premiere-pro-auto-captions">install guide</a> has the details.</li>
 </ul>
 <h2>What you get</h2>
 <ul>
@@ -110,6 +110,42 @@ ${cta}`,
 <li>Pre-compose the captions if you want to move or scale them all at once.</li>
 <li>For a 9:16 Reel, keep captions within the middle third so app buttons don't cover them.</li>
 <li>If a word is wrong, fix it in the editor before exporting: it's faster than editing layers one by one.</li>
+</ul>
+${cta}`,
+  },
+  {
+    slug: "guides/premiere-pro-auto-captions",
+    guide: true,
+    title: "Free animated auto captions in Premiere Pro (plugin)",
+    description:
+      "Install the free Caption Studio Pro panel for Premiere Pro and After Effects: offline speech recognition in 99 languages, animated caption styles and one-click fixes.",
+    body: `
+<p>Premiere Pro can transcribe speech, but its captions are plain text with no animation. The free ${APP} panel adds the animated, word-timed captions people expect on Reels, Shorts and TikTok, and it works in After Effects too.</p>
+<h2>1. Download and install</h2>
+<ol>
+<li><a href="/downloads/caption-studio-pro-plugin.zip">Download the plugin</a> and unzip it.</li>
+<li><strong>Mac:</strong> double-click <em>Install on Mac.command</em>. If macOS blocks it, right-click it and choose <em>Open</em>.</li>
+<li><strong>Windows:</strong> double-click <em>Install on Windows.bat</em>.</li>
+<li>Restart Premiere Pro or After Effects, then open <em>Window &rarr; Extensions &rarr; Caption Studio Pro</em>.</li>
+</ol>
+<p>The installer copies the panel to Adobe's extensions folder and turns on the setting that lets Adobe apps load panels not bought from Adobe Exchange (<code>PlayerDebugMode</code>). To install by hand, copy the <code>caption-studio-pro</code> folder to <code>~/Library/Application Support/Adobe/CEP/extensions/</code> on a Mac or <code>%APPDATA%\\Adobe\\CEP\\extensions\\</code> on Windows, and set that key yourself.</p>
+<h2>2. Transcribe your sequence</h2>
+<p>Open the sequence and press <em>Transcribe</em>. The panel reads the audio of the clips on your unmuted tracks, so there's nothing to export. Leave the language on <em>Auto-detect</em> or choose one of 99 languages, including Hindi, Tamil, Telugu, Bengali, Urdu, Spanish, Arabic, Indonesian and Japanese. Tick <em>Translate to English</em> to get English captions from any language.</p>
+<p>The first run downloads the speech model (Whisper) once: 40&nbsp;MB for <em>Fast</em>, 80&nbsp;MB for <em>Balanced</em> or 250&nbsp;MB for <em>Accurate</em>. After that it works with no internet, and your audio never leaves your computer.</p>
+<h2>3. Let Caption Doctor clean up</h2>
+<p>Raw transcripts have small problems: captions that overlap, flash by too fast or stay up too long, lines that are too long, "um" and "uh", repeated words and missing capitals. Caption Doctor fixes all of these automatically after every transcription, using plain rules rather than AI. You can also run it again with <em>Fix all issues</em>, add your own word fixes (for example brand names), and undo any change.</p>
+<h2>4. Pick a style and add it</h2>
+<p>Choose one of 32 presets, an entrance animation (20 to pick from), an exit and an optional sound effect; the panel previews the animation live. Then press <em>Add captions to sequence</em>. You get:</p>
+<ul>
+<li><strong>Animated captions</strong> as a transparent clip on the first free video track above your footage.</li>
+<li><strong>An editable caption track</strong> with the same text, for quick edits and accessibility.</li>
+<li><strong>Sound effects</strong> on their own audio track, at each caption or only on highlighted words.</li>
+</ul>
+<p>The panel never overwrites anything on your timeline. Its files are saved in a <em>Caption Studio</em> folder next to your project.</p>
+<h2>Requirements</h2>
+<ul>
+<li>Premiere Pro or After Effects 2024 or newer for transcription on your computer. Older versions can still connect to a Caption Studio server.</li>
+<li>macOS or Windows.</li>
 </ul>
 ${cta}`,
   },

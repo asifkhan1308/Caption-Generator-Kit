@@ -7,15 +7,20 @@
  * users can still change it under "Account & server".
  */
 import { build } from "esbuild";
-import { cpSync, mkdirSync, rmSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createZip, listFiles } from "./zip.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const out = join(root, "dist");
 const serverArg = process.argv.find((a) => a.startsWith("--server="));
-const serverUrl = (serverArg?.slice(9) || process.env.PLUGIN_SERVER_URL || "http://localhost:3000").replace(/\/+$/, "");
+// The website the panel links to (optional for captions). On Vercel this is
+// the production URL, so the downloadable zip points at the live site.
+const siteFromEnv =
+  process.env.SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+const serverUrl = (serverArg?.slice(9) || process.env.PLUGIN_SERVER_URL || siteFromEnv || "http://localhost:3000").replace(/\/+$/, "");
 if (!/^https?:\/\/[^/\s]+/.test(serverUrl)) {
   console.error(`Invalid server URL: ${serverUrl}`);
   process.exit(1);
@@ -31,31 +36,54 @@ await build({
   target: "chrome61", // CEP 9 (AE 2020) ships Chromium 61
   minify: true,
   outfile: join(out, "panel.js"),
-  define: { __DEFAULT_SERVER_URL__: JSON.stringify(serverUrl) },
+  define: {
+    __DEFAULT_SERVER_URL__: JSON.stringify(serverUrl),
+    // the developer's UPI ID for the support card (override with SUPPORT_UPI_ID; "" hides it)
+    __SUPPORT_UPI__: JSON.stringify(process.env.SUPPORT_UPI_ID ?? "aafatkhan666-1@okicici"),
+  },
   logLevel: "info",
+});
+
+// Offline speech engine. Wrapped so `process` is undefined inside: CEP gives
+// panels Node, and transformers.js would otherwise choose its Node build.
+await build({
+  entryPoints: [join(root, "src/whisper.worker.ts")],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: "chrome91",
+  minify: true,
+  outfile: join(out, "whisper-worker.js"),
+  banner: { js: "(function(process, require, module, exports, global){" },
+  footer: { js: "})();" },
+  logLevel: "warning",
 });
 
 for (const f of ["index.html", "panel.css", "host", "CSXS", ".debug"]) {
   cpSync(join(root, f), join(out, f), { recursive: true });
 }
+// Support QR shown in the panel when no server is connected.
+cpSync(join(root, "../public/support-qr.png"), join(out, "support-qr.png"));
 console.log(`Built panel → ${out} (server: ${serverUrl})`);
 
 if (process.argv.includes("--zip")) {
-  // The zip holds one folder, "caption-studio-pro", ready to drop into the
-  // CEP extensions folder. The .debug file stays out of customer builds.
+  // One zip with the installers and the panel folder. The .debug file stays
+  // out of customer builds.
+  const inst = join(root, "installers");
+  const entries = [
+    ["Install on Mac.command", join(inst, "Install on Mac.command"), 0o755],
+    ["Install on Windows.bat", join(inst, "Install on Windows.bat")],
+    ["README.txt", join(inst, "README.txt")],
+    ...listFiles(out, "caption-studio-pro", (p) => !p.endsWith(".debug")),
+  ];
   const zip = join(root, "caption-studio-pro-ae.zip");
-  const stage = join(root, ".zip-stage");
-  rmSync(zip, { force: true });
-  rmSync(stage, { recursive: true, force: true });
-  cpSync(out, join(stage, "caption-studio-pro"), { recursive: true, filter: (src) => !src.endsWith(".debug") });
-  try {
-    if (process.platform === "win32") {
-      execFileSync("powershell", ["-NoProfile", "-Command", `Compress-Archive -Path '${join(stage, "caption-studio-pro")}' -DestinationPath '${zip}'`]);
-    } else {
-      execFileSync("zip", ["-qr", zip, "caption-studio-pro"], { cwd: stage });
-    }
-  } finally {
-    rmSync(stage, { recursive: true, force: true });
-  }
+  writeFileSync(zip, createZip(entries));
   console.log(`Packaged → ${zip}`);
+  const copyArg = process.argv.find((a) => a.startsWith("--copy-to="));
+  if (copyArg) {
+    const dest = copyArg.slice(10);
+    mkdirSync(dest, { recursive: true });
+    cpSync(zip, join(dest, "caption-studio-pro-plugin.zip"));
+    console.log(`Copied → ${join(dest, "caption-studio-pro-plugin.zip")}`);
+  }
 }

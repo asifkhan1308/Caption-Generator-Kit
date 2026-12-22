@@ -2,12 +2,14 @@
 
 **Animated, word-timed captions for Reels, Shorts and TikTok.** A product you can sell, with two parts that share one account system:
 
-| | **Website** (`/app`) | **After Effects plugin** (`ae-plugin/`) |
+| | **Website** (`/app`) | **Plugin for Premiere Pro and After Effects** (`ae-plugin/`) |
 |---|---|---|
-| Who it's for | Anyone with a video | Motion designers in After Effects 2020+ |
-| What it does | Upload a video → captions → style → export | Transcribe the open comp → captions become native AE text layers |
-| Exports | MP4 video with burned-in captions and sound effects, SRT, VTT, JSON, TXT, AE script | Animated text layers and sound-effect layers, added in one undo step |
-| Styles | 16 presets · 20 entrance animations · 5 exit transitions · 6 sound effects | Same |
+| Who it's for | Anyone with a video | Editors in Premiere Pro and motion designers in After Effects |
+| What it does | Upload a video → captions → style → export | Transcribe the open sequence or comp **on the computer, offline** → captions added to the timeline |
+| Output | MP4 with burned-in captions and sound effects, SRT, VTT, JSON, TXT, AE script | **AE:** animated text layers + SFX layers in one undo step. **Premiere:** animated transparent caption clip on a free track + editable caption track + SFX track |
+| Styles | 32 presets · 20 entrance animations · 5 exit transitions · 6 sound effects | Same |
+| Languages | 99 Whisper languages, auto-detect, translate to English | Same |
+| Clean-up | **Caption Doctor**: one click fixes overlaps, flicker gaps, too long/short captions, fillers, repeated words, capitals, your own word list. Rule-based, no AI | Same, runs automatically after transcription |
 
 Both run on **free speech recognition (Whisper)** out of the box, so no API key and no per-minute bill. **Gemini** can be switched on as a second option, and is better for Hinglish and for translating into 40+ languages.
 
@@ -48,7 +50,7 @@ Video ─▶ audio (16 kHz) ─▶ speech recognition ─▶ word timings ─▶
 |---|---|---|
 | Cost to you | **$0** | Google bills per audio minute |
 | Setup | Nothing | Put `GEMINI_API_KEY` in `.env` |
-| Languages | Detects and transcribes 90+ languages; can translate **into English** | Better on mixed/Hinglish speech; translates **into 40+ languages** |
+| Languages | Detects and transcribes 99 languages; can translate **into English** | Better on mixed/Hinglish speech; translates **into 40+ languages** |
 | Model sizes | Fast (~40 MB), Balanced (~80 MB), Accurate (~250 MB) | — |
 
 Gemini always shows in the engine switch; it's greyed out ("Not enabled") until you add a key.
@@ -144,36 +146,40 @@ The repo deploys to Vercel as-is: import it in Vercel (or push to a linked repo)
 
 Every build writes static pages that search engines and AdSense reviewers can read without JavaScript: `/guides` (5 how-to articles), `/about`, `/privacy` (with Google's required ad-cookie wording), `/contact`, plus `/robots.txt` and `/sitemap.xml`. Edit or add articles in `shared/sitePages.ts`. Submit `/sitemap.xml` in Google Search Console to get them indexed.
 
-## 5. The After Effects plugin
+## 5. The Premiere Pro and After Effects plugin
+
+One panel works in both apps (Premiere Pro 2021+ and After Effects 2020+). Speech recognition runs **inside the panel on the user's computer** (Whisper via transformers.js in a Web Worker), so it needs no server, account or API key. The first run downloads the chosen model once (Fast ≈ 40 MB, Balanced ≈ 80 MB, Accurate ≈ 250 MB) to `~/Library/Application Support/CaptionStudioPro/models` (macOS) or `%APPDATA%\CaptionStudioPro\models` (Windows); after that it works offline. Offline mode needs WebAssembly SIMD, which Adobe's 2024 and newer apps have. In older versions the panel says so and the user can switch the engine to a Caption Studio server (Whisper or Gemini).
 
 **Using it** (*Window › Extensions › Caption Studio Pro*):
-1. **Composition**: open a comp with audio.
-2. **Transcribe**: the panel renders the comp's audio, sends it to your server and returns word-timed captions. Pick Whisper (any language, optional translate-to-English) or Gemini.
-3. **Review**: fix any word, or delete a caption.
-4. **Create layers** (Pro): pick a style, animation, exit, sound effect, text case and height. Every caption becomes a styled, animated text layer, all in one undo step.
+1. **Timeline**: open a sequence (Premiere) or a comp with audio (After Effects).
+2. **Transcribe**: pick the language (or Auto) and model. In Premiere the panel reads the audio of the clips on unmuted tracks; in After Effects it renders the comp audio. You can also pick an audio/video file, or import an existing SRT/VTT.
+3. **Review**: Caption Doctor has already fixed the transcript. Edit any word, add word fixes, *Fix all issues* again or *Undo*.
+4. **Add**: pick a preset, animation, exit, sound effect, text case and height (the preview animates live), then:
+   - **After Effects** → *Create caption layers*: one styled, animated text layer per caption, in one undo step.
+   - **Premiere Pro** → *Add captions to sequence*: an animated transparent PNG-sequence clip on the first free video track above your footage, an editable caption track, and sound effects on a free audio track. Nothing on the timeline is overwritten; the files go in a `Caption Studio` folder next to the project.
 
 Long captions shrink automatically to stay inside the frame. Fonts that aren't installed fall back to Arial.
 
 **Sound effects** are generated in code (no audio files to license). The plugin saves the chosen sound as a small WAV in a `Caption Studio SFX` folder next to your project (or in Documents if the project isn't saved), imports it once, and adds an audio layer at the start of each caption (or only captions with highlight words). This needs *Preferences › Scripting & Expressions › Allow Scripts to Write Files and Access Network*; if it's off, the captions are still created and the panel tells you how to turn it on.
 
-**Installing it yourself while testing** (without signing):
-1. Build the panel:
+**Download for users.** `npm run build` and `npm run build:vercel` package the plugin and serve it at `/downloads/caption-studio-pro-plugin.zip`; the landing page and the Premiere guide (`/guides/premiere-pro-auto-captions`) link to it. The zip contains the `caption-studio-pro` panel folder, **Install on Mac.command**, **Install on Windows.bat** (they copy the panel to Adobe's extensions folder and set `PlayerDebugMode` so unsigned panels load) and a README. On Vercel the panel's site link comes from `VERCEL_PROJECT_PRODUCTION_URL` (or `SITE_URL`).
+
+**Installing it yourself while testing**:
+1. Build the panel and the zip:
    ```bash
-   npm run build:plugin
+   npm run package:plugin
    ```
-2. Allow unsigned panels (one time).
-   - On macOS:
+2. Unzip `ae-plugin/caption-studio-pro-ae.zip` and run the installer for your OS, or do it by hand:
+   - Allow unsigned panels (one time). On macOS:
      ```bash
-     for v in 9 10 11 12; do defaults write com.adobe.CSXS.$v PlayerDebugMode 1; done
+     for v in 9 10 11 12 13; do defaults write com.adobe.CSXS.$v PlayerDebugMode 1; done
      ```
-   - On Windows, in Command Prompt:
+     On Windows, in Command Prompt:
      ```bash
-     for %v in (9 10 11 12) do reg add HKCU\Software\Adobe\CSXS.%v /v PlayerDebugMode /t REG_SZ /d 1 /f
+     for %v in (9 10 11 12 13) do reg add HKCU\Software\Adobe\CSXS.%v /v PlayerDebugMode /t REG_SZ /d 1 /f
      ```
-3. Copy `ae-plugin/dist` to the extensions folder as `caption-studio-pro`:
-   - macOS: `~/Library/Application Support/Adobe/CEP/extensions/caption-studio-pro`
-   - Windows: `%APPDATA%\Adobe\CEP\extensions\caption-studio-pro`
-4. Restart After Effects. Keep `npm run dev` running: the panel talks to `http://localhost:3000` unless you change it under **Account & server**.
+   - Copy `ae-plugin/dist` to the extensions folder as `caption-studio-pro`: `~/Library/Application Support/Adobe/CEP/extensions/` (macOS) or `%APPDATA%\Adobe\CEP\extensions\` (Windows).
+3. Restart Premiere Pro or After Effects. A server is only needed for the Whisper-server and Gemini engines (`npm run dev`, set under **Account & server**).
 
 **The website's AE export** (`.jsx`) is the alternative to the plugin for users who don't want to install anything. Download it in the Export tab, then in After Effects choose *File › Scripts › Run Script File*. It works in After Effects CC 2018+.
 

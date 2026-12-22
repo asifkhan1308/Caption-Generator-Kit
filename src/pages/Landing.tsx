@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Check,
   Clapperboard,
+  Download,
   Film,
   Languages,
   Loader2,
@@ -18,23 +19,23 @@ import { proFeatureList } from "../components/UpgradeModal";
 const FEATURES = [
   {
     icon: Wand2,
-    title: "Word-perfect AI timing",
-    body: "Upload a clip and get punchy 1–3 word captions aligned to every spoken word. Works with 90+ spoken languages.",
+    title: "Word-perfect timing",
+    body: "Upload a clip and get punchy 1–3 word captions aligned to every spoken word. Works with 99 spoken languages.",
   },
   {
     icon: Palette,
     title: "Viral-ready styles",
-    body: "16 creator presets, 20 entrance animations, 5 exit transitions and built-in sound effects. Highlight keywords, outlines, shadows, backgrounds, all live-previewed.",
+    body: "32 creator presets, 20 entrance animations, 5 exit transitions and built-in sound effects. Highlight keywords, outlines, shadows, backgrounds, all live-previewed.",
   },
   {
     icon: Languages,
-    title: "Private by design",
-    body: "Speech recognition runs right in your browser. Your video and audio never leave your computer.",
+    title: "Caption Doctor",
+    body: "One click fixes overlaps, flicker gaps, captions that are too long or too short, um/uh fillers, repeated words and capitals. Plain rules, no AI.",
   },
   {
     icon: Clapperboard,
-    title: "After Effects export",
-    body: "Download a script that rebuilds every caption as a native, animated AE text layer — fully editable, no plugin install.",
+    title: "Premiere Pro & After Effects plugin",
+    body: "A free panel that captions your timeline in place: animated text layers in After Effects, an animated overlay plus an editable caption track in Premiere Pro.",
   },
   {
     icon: Film,
@@ -46,6 +47,37 @@ const FEATURES = [
     title: "Works with every editor",
     body: "SRT, VTT, JSON and TXT export for Premiere Pro, DaVinci Resolve, Final Cut, CapCut and YouTube.",
   },
+];
+
+const PLUGIN_APPS = [
+  {
+    name: "Premiere Pro",
+    short: "Pr",
+    badge: "bg-[#2A0F3D] text-[#E9A3FF]",
+    points: [
+      "Animated captions as a transparent clip on a free track above your footage",
+      "Plus an editable caption track you can restyle in Premiere",
+      "Sound effects placed on their own audio track",
+      "Reads the audio straight from the clips on your sequence",
+    ],
+  },
+  {
+    name: "After Effects",
+    short: "Ae",
+    badge: "bg-[#1B1B4D] text-[#A3A8FF]",
+    points: [
+      "One native text layer per caption, keyframed and fully editable",
+      "All 20 entrance animations and 5 exits as real AE keyframes",
+      "Renders the comp audio for you, nothing to export",
+      "Added in one undo step",
+    ],
+  },
+];
+
+const PLUGIN_STEPS = [
+  { title: "Install", body: "Unzip, then double-click “Install on Mac” or “Install on Windows”. Restart the app." },
+  { title: "Transcribe", body: "Window › Extensions › Caption Studio Pro. Pick the language or leave Auto, press Transcribe." },
+  { title: "Fix & add", body: "Caption Doctor cleans timing and text automatically. Pick a style and add it to your timeline." },
 ];
 
 const FREE_FAQ = [
@@ -61,12 +93,20 @@ const FAQ = [
     a: "No. Captions are generated on your own device with an open-source speech model that downloads once and is then cached. Your video and audio stay in your browser.",
   },
   {
+    q: "How does the Premiere Pro and After Effects plugin work?",
+    a: "Install the free panel, open Window › Extensions › Caption Studio Pro, press Transcribe. Speech recognition runs on your computer, so no account, API key or upload is needed. In After Effects you get one animated text layer per caption. In Premiere Pro you get an animated transparent caption clip on a free track, an editable caption track and optional sound effects. Nothing on your timeline is ever overwritten.",
+  },
+  {
+    q: "Does it need internet or AI credits?",
+    a: "No credits and no API key. The first run downloads an open-source Whisper speech model once (40–250 MB). After that it works fully offline. Fixing captions (timing, overlaps, fillers) uses plain rules, not AI.",
+  },
+  {
     q: "How does the After Effects export work?",
     a: "You download a .jsx file and run it via File › Scripts › Run Script File. It creates one styled, animated text layer per caption inside your open comp (or a new one). Works in AE CC 2018 and newer.",
   },
   {
     q: "Which languages are supported?",
-    a: "Transcription works for 90+ spoken languages, including Hindi, Spanish, Arabic and more. Pro can also translate any spoken language into English captions.",
+    a: "Transcription works for all 99 Whisper languages, including Hindi, Tamil, Spanish, Arabic, Japanese and more. Leave it on auto-detect or pick the language. Pro can also translate any spoken language into English captions.",
   },
   {
     q: "Can I cancel anytime?",
@@ -109,6 +149,7 @@ export default function Landing() {
           <nav className="flex items-center gap-6 text-xs text-[#86868B]">
             <a href="#features" className="hidden sm:inline hover:text-[#F5F5F7]">Features</a>
             <a href="#pricing" className="hidden sm:inline hover:text-[#F5F5F7]">{freeMode ? "Free" : "Pricing"}</a>
+            <a href="#plugin" className="hidden sm:inline hover:text-[#F5F5F7]">Plugin</a>
             <a href="#faq" className="hidden sm:inline hover:text-[#F5F5F7]">FAQ</a>
             <a href="/guides" className="hidden sm:inline hover:text-[#F5F5F7]">Guides</a>
             <a href="/app" className="px-4 py-2 rounded-lg bg-[#0A84FF] hover:bg-[#0071E3] text-white font-medium">
@@ -119,15 +160,15 @@ export default function Landing() {
       </header>
 
       <section className="max-w-6xl mx-auto px-6 pt-24 pb-20 text-center">
-        <p className="text-xs font-semibold text-[#FFD60A] tracking-wide uppercase">AI captions for Reels, Shorts & TikTok</p>
+        <p className="text-xs font-semibold text-[#FFD60A] tracking-wide uppercase">Auto captions · Premiere Pro · After Effects · Web</p>
         <h1 className="mt-4 text-4xl sm:text-6xl font-bold tracking-tight leading-[1.05]">
           Scroll-stopping captions.
           <br />
           <span className="text-[#0A84FF]">In under a minute.</span>
         </h1>
         <p className="mt-6 max-w-2xl mx-auto text-base text-[#86868B] leading-relaxed">
-          Drop in a video, get perfectly timed animated captions, style them like the top creators, then export
-          burned-in video, subtitle files — or editable After Effects layers.
+          Turn raw footage into perfectly timed, animated captions in 99 languages. Use it in your browser, or right
+          inside Premiere Pro and After Effects with the free plugin. Offline, no API key.
         </p>
         <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
           <a
@@ -136,8 +177,11 @@ export default function Landing() {
           >
             Caption a video free <ArrowRight className="w-4 h-4" />
           </a>
-          <a href="#pricing" className="px-6 py-3 rounded-xl bg-[#1C1C1E] border border-white/[0.08] text-sm font-medium hover:bg-[#2C2C2E]">
-            {freeMode ? (support ? "Support the developer" : "Why it's free") : "See pricing"}
+          <a
+            href="#plugin"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#1C1C1E] border border-white/[0.08] text-sm font-medium hover:bg-[#2C2C2E]"
+          >
+            <Download className="w-4 h-4" /> Get the Premiere &amp; AE plugin
           </a>
         </div>
         <p className="mt-4 text-xs text-[#86868B]">
@@ -145,6 +189,58 @@ export default function Landing() {
             ? "No sign-up · No watermark · Free for everyone"
             : `No sign-up needed · ${free?.dailyTranscriptions ?? 3} free videos a day`}
         </p>
+      </section>
+
+      <section id="plugin" className="max-w-6xl mx-auto px-6 py-16 scroll-mt-16">
+        <p className="text-xs font-semibold text-[#30D158] tracking-wide uppercase text-center">Free plugin</p>
+        <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-center">
+          Captions inside Premiere Pro and After Effects
+        </h2>
+        <p className="mt-3 max-w-2xl mx-auto text-center text-sm text-[#86868B] leading-relaxed">
+          One panel for both apps. It listens to your timeline, writes the captions on your computer and adds them,
+          animated, in one click. No upload, no account, no API key.
+        </p>
+        <div className="mt-10 grid md:grid-cols-2 gap-4">
+          {PLUGIN_APPS.map((a) => (
+            <div key={a.name} className="bg-[#1C1C1E] border border-white/[0.08] rounded-2xl p-6">
+              <div className="flex items-center gap-3">
+                <span className={`w-10 h-10 rounded-lg grid place-items-center font-bold ${a.badge}`}>{a.short}</span>
+                <h3 className="text-lg font-semibold">{a.name}</h3>
+              </div>
+              <ul className="mt-4 space-y-2 text-sm text-[#D1D1D6]">
+                {a.points.map((pt) => (
+                  <li key={pt} className="flex gap-2">
+                    <Check className="w-4 h-4 mt-0.5 shrink-0 text-[#30D158]" />
+                    <span>{pt}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="mt-6 grid md:grid-cols-3 gap-4 text-sm">
+          {PLUGIN_STEPS.map((st, i) => (
+            <div key={st.title} className="bg-[#1C1C1E]/60 border border-white/[0.06] rounded-xl p-5">
+              <p className="text-xs font-mono text-[#0A84FF]">Step {i + 1}</p>
+              <p className="mt-1 font-semibold">{st.title}</p>
+              <p className="mt-1 text-[#86868B] leading-relaxed">{st.body}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-8 flex flex-col items-center gap-2">
+          <a
+            href="/downloads/caption-studio-pro-plugin.zip"
+            download
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#30D158] hover:bg-[#28b84c] text-black text-sm font-semibold"
+            id="download-plugin"
+          >
+            <Download className="w-4 h-4" /> Download the free plugin (Mac &amp; Windows)
+          </a>
+          <p className="text-xs text-[#86868B]">
+            Needs Premiere Pro or After Effects 2024+ for on-computer transcription ·{" "}
+            <a href="/guides/premiere-pro-auto-captions" className="underline hover:text-[#F5F5F7]">Install guide</a>
+          </p>
+        </div>
       </section>
 
       <section id="features" className="max-w-6xl mx-auto px-6 py-16 scroll-mt-16">

@@ -157,7 +157,7 @@ test("host.jsx JSON escapes tricky strings", () => {
 });
 
 test("plugin build output exists after build:plugin", { skip: !existsSync("ae-plugin/dist") && "not built" }, () => {
-  for (const f of ["panel.js", "index.html", "panel.css", "host/host.jsx", "CSXS/manifest.xml"]) {
+  for (const f of ["panel.js", "whisper-worker.js", "index.html", "panel.css", "host/host.jsx", "host/premiere.jsx", "support-qr.png", "CSXS/manifest.xml"]) {
     assert.ok(existsSync(join("ae-plugin/dist", f)), f);
   }
 });

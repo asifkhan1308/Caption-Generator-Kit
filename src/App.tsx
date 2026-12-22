@@ -1,6 +1,8 @@
 import React, { useState, useRef, useMemo, useEffect } from "react";
 import { CaptionItem, PresetStyle, VideoMetadata } from "./types";
 import { DEFAULT_PRESETS } from "./constants/presets";
+import { fixCaptions } from "../shared/captionFixer";
+import { toSrt, toVtt } from "../shared/subtitles";
 import { decodeTo16kMono, extractWavAudio } from "./utils/audioExtractor";
 import {
   cachedModels,
@@ -169,41 +171,9 @@ export default function App() {
     triggerTranscription(file, targetLanguage);
   };
 
-  const exportSRT = () => {
-    const srtContent = captions
-      .map((c, i) => {
-        const formatTime = (secs: number) => {
-          const hrs = Math.floor(secs / 3600);
-          const mins = Math.floor((secs % 3600) / 60);
-          const s = Math.floor(secs % 60);
-          const ms = Math.floor((secs % 1) * 1000);
-          return `${hrs.toString().padStart(2, "0")}:${mins.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")},${ms.toString().padStart(3, "0")}`;
-        };
-        return `${i + 1}\n${formatTime(c.start)} --> ${formatTime(c.end)}\n${c.text}\n`;
-      })
-      .join("\n");
+  const exportSRT = () => triggerDownload(toSrt(captions), "captions.srt", "text/srt");
 
-    triggerDownload(srtContent, "captions.srt", "text/srt");
-  };
-
-  const exportVTT = () => {
-    const vttContent =
-      "WEBVTT\n\n" +
-      captions
-        .map((c, i) => {
-          const formatTime = (secs: number) => {
-            const hrs = Math.floor(secs / 3600);
-            const mins = Math.floor((secs % 3600) / 60);
-            const s = Math.floor(secs % 60);
-            const ms = Math.floor((secs % 1) * 1000);
-            return `${hrs.toString().padStart(2, "0")}:${mins.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}.${ms.toString().padStart(3, "0")}`;
-          };
-          return `${i + 1}\n${formatTime(c.start)} --> ${formatTime(c.end)}\n${c.text}\n`;
-        })
-        .join("\n");
-
-    triggerDownload(vttContent, "captions.vtt", "text/vtt");
-  };
+  const exportVTT = () => triggerDownload(toVtt(captions), "captions.vtt", "text/vtt");
 
   const exportJSON = () => {
     triggerDownload(
@@ -504,7 +474,15 @@ export default function App() {
         end: parseFloat(item.end),
       }));
 
-      setCaptions(formattedCaptions);
+      // Caption Doctor runs automatically with the user's saved settings
+      // (rule-based: timing, overlaps, long lines, fillers).
+      let doctorOpts = {};
+      try {
+        doctorOpts = JSON.parse(localStorage.getItem("csp_caption_doctor") || "{}");
+      } catch {
+        // ignore unreadable settings
+      }
+      setCaptions(fixCaptions(formattedCaptions, doctorOpts).captions);
       setTranscribeProgress(100);
       setTranscribeStage(
         isTranslating

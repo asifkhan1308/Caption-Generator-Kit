@@ -1,6 +1,16 @@
 import React, { useState, useEffect, useRef } from "react";
 import { CaptionItem } from "../types";
-import { Search, Plus, Trash2, Play, RotateCcw, AlertCircle } from "lucide-react";
+import { Search, Plus, Trash2, Play, RotateCcw, AlertCircle, Wand2, Undo2, Settings2 } from "lucide-react";
+import { fixCaptions, FixOptions, FixReport } from "../../shared/captionFixer";
+
+const DOCTOR_KEY = "csp_caption_doctor";
+const loadDoctorOptions = (): FixOptions => {
+  try {
+    return JSON.parse(localStorage.getItem(DOCTOR_KEY) || "{}");
+  } catch {
+    return {};
+  }
+};
 
 interface CaptionsEditorProps {
   captions: CaptionItem[];
@@ -21,6 +31,38 @@ export default function CaptionsEditor({
   const [editingId, setEditingId] = useState<string | null>(null);
   const listContainerRef = useRef<HTMLDivElement | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [doctorOpts, setDoctorOpts] = useState<FixOptions>(loadDoctorOptions);
+  const [doctorOpen, setDoctorOpen] = useState(false);
+  const [doctorReport, setDoctorReport] = useState<FixReport[] | null>(null);
+  const [undoStack, setUndoStack] = useState<CaptionItem[] | null>(null);
+
+  const updateDoctor = (patch: Partial<FixOptions>) => {
+    setDoctorOpts((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(DOCTOR_KEY, JSON.stringify(next));
+      } catch {
+        // storage may be unavailable
+      }
+      return next;
+    });
+  };
+
+  // Caption Doctor: rule-based fixes for timing, length and text (no AI).
+  const runDoctor = () => {
+    if (isExporting || captions.length === 0) return;
+    const result = fixCaptions(captions, doctorOpts);
+    setUndoStack(captions);
+    setCaptions(result.captions);
+    setDoctorReport(result.report);
+  };
+
+  const undoDoctor = () => {
+    if (!undoStack) return;
+    setCaptions(undoStack);
+    setUndoStack(null);
+    setDoctorReport(null);
+  };
 
   useEffect(() => {
     if (!autoScroll || editingId) return;
@@ -197,6 +239,134 @@ export default function CaptionsEditor({
             Clean Symbols
           </button>
         </div>
+      </div>
+
+      {/* Caption Doctor */}
+      <div className="mb-3 rounded-xl border border-[#30D158]/25 bg-[#30D158]/[0.06] px-2.5 py-2 text-xs shrink-0" id="caption-doctor">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-[#F5F5F7]">Caption Doctor</p>
+            <p className="text-[11px] text-[#86868B] truncate">Fixes timing, overlaps, long lines and typos. Rule-based, no AI.</p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDoctorOpen((v) => !v)}
+              className="p-1.5 rounded-md bg-[#1C1C1E] hover:bg-[#3A3A3C] text-[#86868B] hover:text-[#F5F5F7] transition cursor-pointer"
+              title="Caption Doctor settings"
+              aria-expanded={doctorOpen}
+              aria-label="Caption Doctor settings"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+            </button>
+            {undoStack && (
+              <button
+                type="button"
+                onClick={undoDoctor}
+                className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#1C1C1E] hover:bg-[#3A3A3C] text-[11px] font-medium text-[#F5F5F7] transition cursor-pointer"
+              >
+                <Undo2 className="w-3.5 h-3.5" /> Undo
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={runDoctor}
+              disabled={isExporting || captions.length === 0}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#30D158] hover:bg-[#28b84c] text-[11px] font-semibold text-black transition cursor-pointer disabled:opacity-40"
+              id="caption-doctor-run"
+            >
+              <Wand2 className="w-3.5 h-3.5" /> Fix all issues
+            </button>
+          </div>
+        </div>
+
+        {doctorOpen && (
+          <div className="mt-2 pt-2 border-t border-white/[0.06] grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-[#F5F5F7]">
+            {(
+              [
+                ["removeFillers", "Remove um / uh", true],
+                ["removeStutters", "Fix repeated words", true],
+                ["fixCasing", "Fix capitals", true],
+                ["fixPunctuation", "Tidy punctuation", true],
+                ["maskProfanity", "Mask swear words", false],
+              ] as const
+            ).map(([key, label, def]) => (
+              <label key={key} className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={(doctorOpts[key] as boolean | undefined) ?? def}
+                  onChange={(e) => updateDoctor({ [key]: e.target.checked })}
+                  className="accent-[#30D158]"
+                />
+                {label}
+              </label>
+            ))}
+            <label className="flex items-center gap-1.5">
+              Max characters
+              <input
+                type="number"
+                min={0}
+                max={80}
+                value={doctorOpts.maxChars ?? 32}
+                onChange={(e) => updateDoctor({ maxChars: Math.max(0, Number(e.target.value) || 0) })}
+                className="w-12 bg-[#1C1C1E] border border-white/[0.08] rounded px-1 py-0.5 font-mono"
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              Min seconds
+              <input
+                type="number"
+                min={0}
+                max={3}
+                step={0.1}
+                value={doctorOpts.minDuration ?? 0.4}
+                onChange={(e) => updateDoctor({ minDuration: Math.max(0, Number(e.target.value) || 0) })}
+                className="w-12 bg-[#1C1C1E] border border-white/[0.08] rounded px-1 py-0.5 font-mono"
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              Max seconds
+              <input
+                type="number"
+                min={0}
+                max={20}
+                step={0.5}
+                value={doctorOpts.maxDuration ?? 5}
+                onChange={(e) => updateDoctor({ maxDuration: Math.max(0, Number(e.target.value) || 0) })}
+                className="w-12 bg-[#1C1C1E] border border-white/[0.08] rounded px-1 py-0.5 font-mono"
+              />
+            </label>
+            <label className="col-span-2 flex flex-col gap-1">
+              <span>
+                Word fixes <span className="text-[#86868B]">(one per line: wrong =&gt; right)</span>
+              </span>
+              <textarea
+                rows={2}
+                value={doctorOpts.dictionary ?? ""}
+                onChange={(e) => updateDoctor({ dictionary: e.target.value })}
+                placeholder={"gonna => going to\nyoutube => YouTube"}
+                className="bg-[#1C1C1E] border border-white/[0.08] rounded px-2 py-1 font-mono text-[11px] resize-y"
+              />
+            </label>
+          </div>
+        )}
+
+        {doctorReport && (
+          <div className="mt-2 pt-2 border-t border-white/[0.06] text-[11px]" role="status" id="caption-doctor-report">
+            {doctorReport.length === 0 ? (
+              <p className="text-[#30D158]">No issues found. Your captions look good.</p>
+            ) : (
+              <ul className="space-y-0.5 text-[#F5F5F7]">
+                {doctorReport.map((r) => (
+                  <li key={r.key} className="flex justify-between gap-2">
+                    <span>{r.label}</span>
+                    <span className="font-mono tabular-nums text-[#30D158]">{r.count}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Apple Spotlight Search Bar */}

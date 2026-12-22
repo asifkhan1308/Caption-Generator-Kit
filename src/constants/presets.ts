@@ -1,4 +1,5 @@
 import { PresetStyle } from "../types";
+import { MORE_PRESETS } from "./morePresets";
 
 export const DEFAULT_PRESETS: PresetStyle[] = [
   {
@@ -545,4 +546,5 @@ export const DEFAULT_PRESETS: PresetStyle[] = [
     sfxVolume: 0.5,
     sfxMode: "every",
   },
+  ...MORE_PRESETS,
 ];
