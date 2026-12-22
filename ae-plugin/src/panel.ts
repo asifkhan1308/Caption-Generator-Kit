@@ -1,35 +1,56 @@
 /**
- * Caption Studio Pro — After Effects panel (CEP).
+ * Caption Studio Pro: one CEP panel for After Effects and Premiere Pro.
  *
- * Flow: render the active comp's audio (host.jsx) → read it with Node →
- * resample to 16 kHz → transcribe on the Caption Studio server (Whisper or
- * Gemini) → review/edit → generate the caption-layer script on the server
- * (Pro) → run it inside After Effects.
+ * Flow: get the timeline's audio (AE renders the comp; Premiere's clips are
+ * decoded and mixed here) → transcribe on this computer with Whisper (or on a
+ * server) → Caption Doctor fixes timing and text → review → add to the
+ * timeline: native animated text layers in AE; an animated transparent
+ * overlay clip, an editable caption track and sound effects in Premiere.
  */
 import { DEFAULT_PRESETS } from "../../src/constants/presets";
 import { ANIMATION_OPTIONS, EXIT_OPTIONS } from "../../src/constants/motion";
-import { SFX_OPTIONS } from "../../shared/sfx";
+import { SFX_OPTIONS, encodeWav, synthesizeSfx, sfxFires } from "../../shared/sfx";
 import { TARGET_LANGUAGES } from "../../src/constants/languages";
 import { SPOKEN_LANGUAGES } from "../../src/lib/spokenLanguages";
+import { groupWords, segmentsToWords } from "../../src/lib/captionGrouping";
+import { fixCaptions, type FixOptions } from "../../shared/captionFixer";
+import { generateAfterEffectsScript, isHighlighted } from "../../shared/afterEffects";
+import { drawCaption, activeCaptionAt, REFERENCE_HEIGHT } from "../../shared/renderCaption";
+import { parseSubtitles, toSrt } from "../../shared/subtitles";
 import type { PresetStyle } from "../../src/types";
 import { decodeAudioFile, encodeWav16, resample, toBase64 } from "./audio";
+import { downloadedModels, offlineSupported, transcribeOffline, type OfflineModel } from "./offline";
+import { browserDecode, mixTimeline, RATE } from "./premiereAudio";
 
 declare const __DEFAULT_SERVER_URL__: string;
+declare const __SUPPORT_UPI__: string;
 
-type Caption = { text: string; start: number; end: number };
+type Caption = { id: string; text: string; start: number; end: number };
+type Host = "AEFT" | "PPRO";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const w = window as any;
 
 // ---------- Environment bridges ----------
 
-const w = window as any;
+function hostApp(): Host {
+  try {
+    const env = JSON.parse(w.__adobe_cep__.getHostEnvironment());
+    if (env.appName === "PPRO") return "PPRO";
+  } catch {
+    // outside an Adobe app (tests): assume After Effects
+  }
+  return "AEFT";
+}
+const HOST: Host = hostApp();
+const APP_NAME = HOST === "PPRO" ? "Premiere Pro" : "After Effects";
 
 function evalHost(script: string): Promise<string> {
   const cep = w.__adobe_cep__;
-  if (!cep) return Promise.reject(new Error("This panel must run inside After Effects."));
+  if (!cep) return Promise.reject(new Error(`This panel must run inside ${APP_NAME}.`));
   return new Promise((resolve, reject) =>
     cep.evalScript(script, (result: string) => {
-      if (result === "EvalScript error.") reject(new Error("After Effects reported a script error."));
+      if (result === "EvalScript error.") reject(new Error(`${APP_NAME} reported a script error.`));
       else resolve(result);
     })
   );
@@ -40,7 +61,7 @@ async function hostJson<T = any>(fn: string): Promise<T> {
   try {
     return JSON.parse(raw);
   } catch {
-    throw new Error(`Unexpected reply from After Effects: ${String(raw).slice(0, 120)}`);
+    throw new Error(`Unexpected reply from ${APP_NAME}: ${String(raw).slice(0, 120)}`);
   }
 }
 
@@ -50,9 +71,19 @@ function nodeRequire(mod: string): any {
   return req(mod);
 }
 
+/** Absolute path of a file inside the extension folder. */
+function extensionFile(name: string): string {
+  return nodeRequire("url").fileURLToPath(new URL(name, location.href));
+}
+
 function openUrl(url: string) {
   if (w.cep?.util?.openURLInDefaultBrowser) w.cep.util.openURLInDefaultBrowser(url);
   else window.open(url, "_blank");
+}
+
+function readFile(path: string): ArrayBuffer {
+  const buf: Uint8Array = nodeRequire("fs").readFileSync(path);
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
 }
 
 // ---------- Settings ----------
@@ -88,7 +119,7 @@ async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     res = await fetch(serverUrl() + path, init);
   } catch {
-    throw new Error(`Can't reach ${serverUrl()}. Check the server URL under Account & server.`);
+    throw new Error(`Can't reach ${serverUrl()}. Check the server URL, or use "This computer".`);
   }
   const type = res.headers.get("content-type") || "";
   const body = type.includes("json") ? await res.json().catch(() => ({})) : await res.text();
@@ -102,11 +133,24 @@ async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
 
 // ---------- State ----------
 
-let account: any = null;
+interface Timeline {
+  name: string;
+  width: number;
+  height: number;
+  duration: number;
+  fps: number;
+  audioCount: number;
+  audioClips?: { path: string; start: number; end: number; inPoint: number; speed: number }[];
+  projectPath?: string;
+}
+
 let config: any = null;
-let comp: { name: string; width: number; height: number; duration: number; fps: number; audioLayers: number } | null = null;
+let timeline: Timeline | null = null;
 let captions: Caption[] = [];
+let beforeFix: Caption[] | null = null;
 let busy = false;
+let cancelled = false;
+let chosenFile: string | null = null;
 
 function setStatus(el: string, msg: string, kind: "" | "error" | "ok" = "") {
   const node = $(el);
@@ -127,203 +171,281 @@ const fmt = (t: number) => {
   return `${m}:${s}`;
 };
 
-// ---------- Support the developer ----------
+let idSeq = 0;
+const withIds = (list: { text: string; start: number; end: number }[]): Caption[] =>
+  list.map((c) => ({ id: `c${++idSeq}`, text: c.text, start: Number(c.start), end: Number(c.end) }));
 
-function openExternal(url: string) {
-  const cep = (window as any).cep;
-  if (cep?.util?.openURLInDefaultBrowser) cep.util.openURLInDefaultBrowser(url);
-  else window.open(url, "_blank");
-}
+// ---------- Support the developer ----------
 
 function renderSupport(cfg: any) {
   const s = cfg?.support;
-  const box = $("support");
+  if (s?.message) $("support-msg").textContent = s.message;
+  const img = $("support-qr") as HTMLImageElement;
+  if (s?.qrUrl) img.src = /^https?:/i.test(s.qrUrl) ? s.qrUrl : serverUrl() + s.qrUrl;
+  img.onerror = () => (img.hidden = true);
+  const upiId = s ? s.upiId : __SUPPORT_UPI__;
+  const upi = $("support-upi");
+  upi.hidden = !upiId;
+  upi.textContent = upiId ? `UPI: ${upiId}` : "";
   const links: { label: string; url: string }[] = s?.links?.length
     ? s.links
     : s?.link
       ? [{ label: s.linkLabel || "Support on the web", url: s.link }]
       : [];
-  if (!s || !(s.qrUrl || s.upiId || links.length)) {
-    box.hidden = true;
-    return;
-  }
-  box.hidden = false;
-  $("support-msg").textContent = s.message;
-  const img = $("support-qr") as HTMLImageElement;
-  img.hidden = !s.qrUrl;
-  if (s.qrUrl) img.src = /^https?:/i.test(s.qrUrl) ? s.qrUrl : serverUrl() + s.qrUrl;
-  const upi = $("support-upi");
-  upi.hidden = !s.upiId;
-  upi.textContent = s.upiId ? `UPI: ${s.upiId}` : "";
-  const box2 = $("support-links");
-  box2.innerHTML = "";
+  const box = $("support-links");
+  box.innerHTML = "";
   for (const l of links) {
     const b = document.createElement("button");
     b.className = "primary";
     b.textContent = l.label;
-    b.onclick = () => openExternal(l.url);
-    box2.appendChild(b);
+    b.onclick = () => openUrl(l.url);
+    box.appendChild(b);
   }
-  box2.hidden = !links.length;
-  // Open the card once per day so people see it without it nagging.
+  box.hidden = !links.length;
   const today = new Date().toISOString().slice(0, 10);
   if (store.get("supportSeen") !== today) {
-    (box as HTMLDetailsElement).open = true;
+    ($("support") as HTMLDetailsElement).open = true;
     store.set("supportSeen", today);
   }
 }
 
-// ---------- Account ----------
+// ---------- Server (optional) ----------
 
-async function refreshAccount() {
+async function refreshServer() {
   const badge = $("plan-badge");
+  const gem = document.querySelector<HTMLInputElement>("input[name=engine][value=gemini]")!;
+  const wsp = document.querySelector<HTMLInputElement>("input[name=engine][value=whisper]")!;
   try {
-    [config, account] = await Promise.all([api("/api/config"), api("/api/me", { headers: headers() })]);
-    const u = account.usage;
-    const isPro = account.plan.id === "pro";
-    const free = !!account.plan.everythingFree;
-    badge.textContent = `${free ? "Free" : isPro ? "Pro" : "Free"} · ${u.used}/${u.limit}${u.unit === "minutes" ? " min" : " today"}`;
-    badge.className = "badge" + (isPro && !free ? " pro" : "");
-    setStatus(
-      "account-msg",
-      account.licenseError ||
-        (free ? "Everything is free. No license needed." : isPro ? "Pro license active." : "Free plan: transcription only. Creating layers needs Pro."),
-      account.licenseError ? "error" : isPro ? "ok" : ""
-    );
-    renderSupport(config);
-    document.querySelectorAll<HTMLElement>("span.pro").forEach((el) => (el.hidden = free));
-
-    const gem = document.querySelector<HTMLInputElement>('input[name=engine][value=gemini]')!;
-    const wsp = document.querySelector<HTMLInputElement>('input[name=engine][value=whisper]')!;
-    const hasWhisper = config.serverWhisper !== false;
+    config = await api("/api/config");
+    const me = await api("/api/me", { headers: headers() }).catch(() => null);
+    badge.textContent = "Server connected";
+    badge.className = "badge pro";
+    setStatus("account-msg", me?.licenseError || `Connected to ${serverUrl()}.`, me?.licenseError ? "error" : "ok");
     gem.disabled = !config.cloudTranscription;
-    wsp.disabled = !hasWhisper;
+    wsp.disabled = config.serverWhisper === false;
     $("gemini-off").hidden = !!config.cloudTranscription;
-    $("whisper-off").hidden = hasWhisper;
-    if (!config.cloudTranscription && gem.checked && hasWhisper) {
-      wsp.checked = true;
-      syncEngine();
-    } else if (!hasWhisper && wsp.checked && config.cloudTranscription) {
-      gem.checked = true;
-      syncEngine();
-    }
-    if (!hasWhisper && !config.cloudTranscription) {
-      setStatus(
-        "account-msg",
-        "This server can't transcribe: it has no Whisper and no Gemini key. Add GEMINI_API_KEY to the server, or use a server you run with npm start.",
-        "error"
-      );
-      ($("account") as HTMLDetailsElement).open = true;
-    }
+    $("whisper-off").hidden = config.serverWhisper !== false;
+    renderSupport(config);
   } catch (e: any) {
-    badge.textContent = "Offline";
+    config = null;
+    badge.textContent = "Offline mode";
     badge.className = "badge";
-    setStatus("account-msg", e.message, "error");
-    ($("account") as HTMLDetailsElement).open = true;
+    gem.disabled = true;
+    wsp.disabled = true;
+    setStatus("account-msg", `No server (${e.message}). Everything except Gemini works without one.`);
+    renderSupport(null);
+  }
+  if ((gem.checked && gem.disabled) || (wsp.checked && wsp.disabled)) {
+    document.querySelector<HTMLInputElement>("input[name=engine][value=offline]")!.checked = true;
+  }
+  syncEngine();
+}
+
+// ---------- Timeline ----------
+
+async function refreshTimeline() {
+  try {
+    if (HOST === "PPRO") {
+      const info = await hostJson("csp_pr_getSequenceInfo()");
+      if (!info.ok) throw new Error(info.error);
+      timeline = { ...info, audioCount: info.audioClips.length };
+    } else {
+      const info = await hostJson("csp_getCompInfo()");
+      if (!info.ok) throw new Error(info.error);
+      timeline = { ...info, audioCount: info.audioLayers };
+    }
+    const t = timeline!;
+    const what = HOST === "PPRO" ? "audio clip" : "audio layer";
+    setStatus(
+      "comp-info",
+      `${t.name} · ${t.width}×${t.height} · ${t.fps} fps · ${t.duration.toFixed(1)}s · ${t.audioCount} ${what}${t.audioCount === 1 ? "" : "s"}`,
+      t.audioCount || chosenFile ? "" : "error"
+    );
+    sizePreview();
+  } catch (e: any) {
+    timeline = null;
+    setStatus("comp-info", e.message, "error");
   }
 }
 
-// ---------- Composition ----------
+// ---------- Audio ----------
 
-async function refreshComp() {
-  try {
-    const info = await hostJson("csp_getCompInfo()");
-    if (!info.ok) {
-      comp = null;
-      setStatus("comp-info", info.error, "error");
-      return;
+/** 16 kHz mono audio of the timeline (or of the chosen file). */
+async function getAudio(): Promise<Float32Array> {
+  if (chosenFile) {
+    setStatus("status", "Reading the file…");
+    const bytes = readFile(chosenFile);
+    if (/\.(wav|aif|aiff)$/i.test(chosenFile)) {
+      try {
+        const d = decodeAudioFile(bytes.slice(0));
+        return resample(d.samples, d.sampleRate, RATE);
+      } catch {
+        // fall through to the browser decoder
+      }
     }
-    comp = info;
-    setStatus(
-      "comp-info",
-      `${info.name} · ${info.width}×${info.height} · ${info.duration.toFixed(1)}s · ${info.audioLayers} audio layer${info.audioLayers === 1 ? "" : "s"}`,
-      info.audioLayers ? "" : "error"
+    try {
+      return await browserDecode(bytes);
+    } catch {
+      throw new Error("This file's audio can't be read. Try a WAV, MP3, MP4 or M4A file.");
+    }
+  }
+
+  await refreshTimeline();
+  if (!timeline) throw new Error(HOST === "PPRO" ? "Open a sequence first." : "Open or select a composition first.");
+
+  if (HOST === "PPRO") {
+    if (!timeline.audioClips?.length) throw new Error("This sequence has no audio clips on unmuted tracks.");
+    const { audio, failed } = await mixTimeline(timeline.audioClips, timeline.duration, readFile, browserDecode, (d, n) =>
+      setStatus("status", `Reading audio clips (${d}/${n})…`)
     );
-  } catch (e: any) {
-    comp = null;
-    setStatus("comp-info", e.message, "error");
+    if (failed.length === new Set(timeline.audioClips.map((c) => c.path)).size) {
+      throw new Error(
+        "The audio in this sequence can't be read here. Export the audio as WAV (File › Export › Media) and use “Use an audio or video file…”."
+      );
+    }
+    if (failed.length) setStatus("status", `Skipped ${failed.length} file(s) that can't be read.`);
+    return audio;
+  }
+
+  setStatus("status", "Rendering comp audio in After Effects…");
+  const rendered = await hostJson("csp_renderAudio()");
+  if (!rendered.ok) throw new Error(rendered.error);
+  try {
+    const d = decodeAudioFile(readFile(rendered.path));
+    return resample(d.samples, d.sampleRate, RATE);
+  } finally {
+    try {
+      nodeRequire("fs").unlinkSync(rendered.path);
+    } catch {
+      evalHost(`csp_deleteFile(${JSON.stringify(rendered.path)})`).catch(() => {});
+    }
   }
 }
 
 // ---------- Transcription ----------
 
-function engine(): "whisper" | "gemini" {
-  return (document.querySelector<HTMLInputElement>("input[name=engine]:checked")?.value as any) || "whisper";
+function engine(): "offline" | "whisper" | "gemini" {
+  return (document.querySelector<HTMLInputElement>("input[name=engine]:checked")?.value as any) || "offline";
 }
 
 function syncEngine() {
   const e = engine();
-  $("whisper-opts").hidden = e !== "whisper";
+  $("whisper-opts").hidden = e === "gemini";
   $("gemini-opts").hidden = e !== "gemini";
+  $("offline-hint").hidden = e !== "offline";
   store.set("engine", e);
+  labelModels();
+}
+
+function labelModels() {
+  const have = HOST && engine() === "offline" ? safeDownloaded() : new Set<OfflineModel>();
+  const sel = $("whisper-model") as HTMLSelectElement;
+  const sizes: Record<string, string> = { tiny: "40 MB", base: "80 MB", small: "250 MB" };
+  const names: Record<string, string> = { tiny: "Fast", base: "Balanced", small: "Accurate" };
+  for (const o of Array.from(sel.options)) {
+    o.textContent = `${names[o.value]} (${have.has(o.value as OfflineModel) ? "downloaded" : sizes[o.value]})`;
+  }
+}
+
+function safeDownloaded(): Set<OfflineModel> {
+  try {
+    return downloadedModels();
+  } catch {
+    return new Set();
+  }
+}
+
+function doctorOptions(): FixOptions {
+  return {
+    removeFillers: ($("fx-fillers") as HTMLInputElement).checked,
+    removeStutters: ($("fx-stutters") as HTMLInputElement).checked,
+    fixCasing: ($("fx-casing") as HTMLInputElement).checked,
+    maskProfanity: ($("fx-profanity") as HTMLInputElement).checked,
+    maxChars: Number(($("fx-maxchars") as HTMLInputElement).value) || 0,
+    minDuration: Number(($("fx-min") as HTMLInputElement).value) || 0,
+    dictionary: ($("fx-dict") as HTMLTextAreaElement).value,
+    maxWords: Number(($("max-words") as HTMLSelectElement).value) || 0,
+  };
+}
+
+/** Applies the Caption Doctor and reports what it changed. */
+function runDoctor(auto: boolean) {
+  if (!captions.length) return;
+  const result = fixCaptions(captions, doctorOptions());
+  beforeFix = captions;
+  captions = result.captions;
+  $("undo-fix").hidden = result.total === 0;
+  const summary = result.report.map((r) => `${r.label}: ${r.count}`).join(" · ");
+  setStatus(
+    "fix-report",
+    result.total === 0 ? "No issues found." : `${auto ? "Auto-fixed: " : "Fixed: "}${summary}`,
+    "ok"
+  );
+  renderCaptions();
 }
 
 async function transcribe() {
   if (busy) return;
   setBusy(true);
-  setStatus("status", "Rendering comp audio in After Effects…");
-  let audioPath: string | null = null;
+  setStatus("fix-report", "");
   try {
-    await refreshComp();
-    if (!comp) throw new Error("Open or select a composition first.");
-
-    const rendered = await hostJson("csp_renderAudio()");
-    if (!rendered.ok) throw new Error(rendered.error);
-    audioPath = rendered.path;
-
-    setStatus("status", "Preparing audio…");
-    const fs = nodeRequire("fs");
-    const file: Uint8Array = fs.readFileSync(audioPath);
-    const decoded = decodeAudioFile(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
-    const pcm = resample(decoded.samples, decoded.sampleRate, 16000);
-    const audio = toBase64(encodeWav16(pcm, 16000));
-
     const e = engine();
-    setStatus("status", e === "whisper" ? "Transcribing with Whisper…" : "Transcribing with Gemini…");
-    const body =
-      e === "whisper"
-        ? {
-            engine: "whisper",
-            audio,
-            mimeType: "audio/wav",
-            whisperModel: ($("whisper-model") as HTMLSelectElement).value,
-            language: ($("spoken-language") as HTMLSelectElement).value,
-            translate: ($("translate-en") as HTMLInputElement).checked,
-            maxWords: Number(($("max-words") as HTMLSelectElement).value),
-          }
-        : {
-            engine: "gemini",
-            audio,
-            mimeType: "audio/wav",
-            targetLanguage: ($("target-language") as HTMLSelectElement).value,
-            promptContext: `Split into captions of at most ${($("max-words") as HTMLSelectElement).value} words.`,
-          };
-    const res = await api<{ transcript: Caption[]; language?: string }>("/api/transcribe", {
-      method: "POST",
-      headers: headers(true),
-      body: JSON.stringify(body),
-    });
-    captions = res.transcript.map((c) => ({ text: c.text, start: Number(c.start), end: Number(c.end) }));
-    renderCaptions();
-    const lang = res.language ? SPOKEN_LANGUAGES.find((l) => l.code === res.language)?.name ?? res.language : null;
-    setStatus("status", `Done: ${captions.length} captions${lang ? ` · detected ${lang}` : ""}.`, "ok");
+    const pcm = await getAudio();
+    if (pcm.length < RATE * 0.3) throw new Error("There's less than a second of audio to transcribe.");
+    const maxWords = Number(($("max-words") as HTMLSelectElement).value);
+    const language = ($("spoken-language") as HTMLSelectElement).value;
+    const translate = ($("translate-en") as HTMLInputElement).checked;
+    let detected: string | undefined;
+
+    if (e === "offline") {
+      const model = ($("whisper-model") as HTMLSelectElement).value as OfflineModel;
+      const res = await transcribeOffline(extensionFile("whisper-worker.js"), pcm, {
+        model,
+        language,
+        translate,
+        onProgress: (stage, pct) => setStatus("status", pct && pct < 100 ? `${stage} ${pct}%` : stage),
+      });
+      const words = res.wordLevel ? res.chunks : segmentsToWords(res.chunks);
+      captions = withIds(groupWords(words, { maxWords, maxChars: maxWords > 3 ? 32 : 18 }));
+      detected = res.language;
+      labelModels();
+    } else {
+      setStatus("status", e === "whisper" ? "Transcribing on the server…" : "Transcribing with Gemini…");
+      const audio = toBase64(encodeWav16(pcm, RATE));
+      const body =
+        e === "whisper"
+          ? { engine: "whisper", audio, mimeType: "audio/wav", whisperModel: ($("whisper-model") as HTMLSelectElement).value, language, translate, maxWords }
+          : {
+              engine: "gemini",
+              audio,
+              mimeType: "audio/wav",
+              targetLanguage: ($("target-language") as HTMLSelectElement).value,
+              promptContext: `Split into captions of at most ${maxWords} words.`,
+            };
+      const res = await api<{ transcript: Caption[]; language?: string }>("/api/transcribe", {
+        method: "POST",
+        headers: headers(true),
+        body: JSON.stringify(body),
+      });
+      captions = withIds(res.transcript);
+      detected = res.language;
+    }
+
+    // Whisper can stretch the last word into trailing silence: keep every
+    // caption inside the audio.
+    const audioEnd = pcm.length / RATE;
+    captions = captions
+      .map((c) => ({ ...c, end: Math.min(c.end, audioEnd) }))
+      .filter((c) => c.start < c.end && c.text.trim());
+    if (!captions.length) throw new Error("No speech was found in the audio.");
+    runDoctor(true);
+    const lang = detected ? SPOKEN_LANGUAGES.find((l) => l.code === detected)?.name ?? detected : null;
+    setStatus("status", `Done: ${captions.length} captions${lang ? ` · ${lang}` : ""}.`, "ok");
   } catch (err: any) {
     setStatus("status", err.message || String(err), "error");
-    if (err.code === "whisper_unavailable") {
-      setStatus("status", "This server can't run Whisper. Switch to Gemini, or use a server you run yourself.", "error");
-      $("whisper-off").hidden = false;
-    }
-    if (["quota_exceeded", "pro_required", "clip_too_long", "whisper_unavailable"].includes(err.code)) ($("account") as HTMLDetailsElement).open = true;
+    if (err.code === "whisper_unavailable") $("whisper-off").hidden = false;
   } finally {
-    if (audioPath) {
-      try {
-        nodeRequire("fs").unlinkSync(audioPath);
-      } catch {
-        evalHost(`csp_deleteFile(${JSON.stringify(audioPath)})`).catch(() => {});
-      }
-    }
     setBusy(false);
-    refreshAccount();
   }
 }
 
@@ -355,57 +477,255 @@ function renderCaptions() {
   ($("create") as HTMLButtonElement).disabled = busy || captions.length === 0;
 }
 
-// ---------- Create layers ----------
+// ---------- Style & preview ----------
 
 function currentStyle(): PresetStyle {
   const preset = DEFAULT_PRESETS.find((p) => p.id === ($("preset") as HTMLSelectElement).value) || DEFAULT_PRESETS[0];
   const textCase = ($("text-case") as HTMLSelectElement).value;
+  const exit = ($("exit") as HTMLSelectElement).value;
   return {
     ...preset,
     animationType: ($("animation") as HTMLSelectElement).value as PresetStyle["animationType"],
-    exitTransition: ($("exit") as HTMLSelectElement).value !== "off",
-    exitType: (($("exit") as HTMLSelectElement).value === "off" ? preset.exitType : ($("exit") as HTMLSelectElement).value) as PresetStyle["exitType"],
+    exitTransition: exit !== "off",
+    exitType: (exit === "off" ? preset.exitType : exit) as PresetStyle["exitType"],
     sfxType: ($("sfx") as HTMLSelectElement).value as PresetStyle["sfxType"],
     yOffset: Number(($("y-offset") as HTMLInputElement).value),
     ...(textCase ? { textCase: textCase as PresetStyle["textCase"] } : {}),
   };
 }
 
-async function createLayers() {
+function sizePreview() {
+  const canvas = $("preview") as HTMLCanvasElement;
+  const W = 320;
+  const aspect = timeline ? timeline.height / timeline.width : 9 / 16;
+  canvas.width = aspect > 1 ? Math.round(W / 1.6) : W;
+  canvas.height = Math.round(canvas.width * Math.min(aspect, 1.78));
+}
+
+function startPreview() {
+  const canvas = $("preview") as HTMLCanvasElement;
+  const ctx = canvas.getContext("2d")!;
+  const loop = 1.8;
+  const t0 = performance.now();
+  const frame = () => {
+    const t = ((performance.now() - t0) / 1000) % loop;
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const g = ctx.createLinearGradient(0, 0, cw, ch);
+    g.addColorStop(0, "#3a3f4b");
+    g.addColorStop(1, "#1d2027");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, cw, ch);
+    const sample = captions.find((c) => c.text.trim())?.text || "Your caption here";
+    const cap = { text: sample, start: 0.15, end: 1.55 };
+    if (t >= cap.start && t <= cap.end) drawCaption(ctx, cap, t, currentStyle(), cw, ch, ch / REFERENCE_HEIGHT);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+// ---------- Add to timeline ----------
+
+async function createAfterEffects() {
+  await refreshTimeline();
+  if (!timeline) throw new Error("Open or select a composition first.");
+  setStatus("create-msg", "Building caption layers…");
+  const script = generateAfterEffectsScript({
+    captions: captions.filter((c) => c.text.trim()),
+    style: currentStyle(),
+    width: timeline.width,
+    height: timeline.height,
+    fps: timeline.fps,
+    duration: timeline.duration,
+    projectName: timeline.name,
+    silent: true,
+  });
+  const result = await evalHost(script);
+  if (!result.startsWith("ok:")) throw new Error(result.replace(/^error:/, "") || "After Effects didn't create the layers.");
+  const [count, note] = result.slice(3).split("|");
+  setStatus(
+    "create-msg",
+    `Added ${count} caption layers to "${timeline.name}".${note ? ` ${note[0].toUpperCase()}${note.slice(1)}.` : ""}`,
+    note && /skipped/.test(note) ? "error" : "ok"
+  );
+}
+
+function outputFolder(): string {
+  const path = nodeRequire("path");
+  const os = nodeRequire("os");
+  const fs = nodeRequire("fs");
+  const base = timeline?.projectPath ? path.dirname(timeline.projectPath) : path.join(os.homedir(), "Documents");
+  const safe = (timeline?.name || "Sequence").replace(/[^\w -]+/g, "_").slice(0, 40);
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const dir = path.join(base, "Caption Studio", `${safe} ${stamp}`);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function hash32(data: Uint8ClampedArray): number {
+  const u = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
+  let h = 2166136261;
+  for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+  return h >>> 0;
+}
+
+function canvasPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(async (b) => {
+      if (!b) return reject(new Error("Could not encode a frame."));
+      resolve(new Uint8Array(await b.arrayBuffer()));
+    }, "image/png")
+  );
+}
+
+/** Renders the animated captions as a transparent PNG sequence. */
+async function renderOverlay(dir: string, style: PresetStyle): Promise<{ first: string; duration: number }> {
+  const fs = nodeRequire("fs");
+  const path = nodeRequire("path");
+  const t = timeline!;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(t.width / 2) * 2;
+  canvas.height = Math.round(t.height / 2) * 2;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  const list = captions.filter((c) => c.text.trim());
+  const end = Math.max(...list.map((c) => c.end)) + 0.1;
+  const fps = t.fps || 30;
+  const frames = Math.ceil(end * fps);
+  const blank = await canvasPng(canvas);
+  let lastHash = -1;
+  let lastPng = blank;
+  const name = (i: number) => path.join(dir, `captions_${String(i).padStart(5, "0")}.png`);
+  const px = canvas.height / REFERENCE_HEIGHT;
+
+  for (let f = 0; f < frames; f++) {
+    if (cancelled) throw new Error("Cancelled.");
+    const time = f / fps;
+    const cap = activeCaptionAt(list, time);
+    let png = blank;
+    if (cap) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawCaption(ctx, cap, time, style, canvas.width, canvas.height, px);
+      // Most frames repeat the one before (the caption is still): reuse it.
+      const h = hash32(ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+      if (h === lastHash) png = lastPng;
+      else {
+        png = await canvasPng(canvas);
+        lastHash = h;
+        lastPng = png;
+      }
+    } else lastHash = -1;
+    fs.writeFileSync(name(f), png);
+    if (f % 15 === 0) {
+      setStatus("create-msg", `Rendering animated captions… ${Math.round((f / frames) * 100)}%`);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+  return { first: name(0), duration: frames / fps };
+}
+
+async function createPremiere() {
+  await refreshTimeline();
+  if (!timeline) throw new Error("Open a sequence first.");
+  const doOverlay = ($("pr-overlay") as HTMLInputElement).checked;
+  const doTrack = ($("pr-track") as HTMLInputElement).checked;
+  const style = currentStyle();
+  const doSfx = ($("pr-sfx") as HTMLInputElement).checked && style.sfxType && style.sfxType !== "none";
+  if (!doOverlay && !doTrack && !doSfx) throw new Error("Pick at least one thing to add.");
+
+  const fs = nodeRequire("fs");
+  const path = nodeRequire("path");
+  const dir = outputFolder();
+  const list = captions.filter((c) => c.text.trim());
+  const done: string[] = [];
+  const problems: string[] = [];
+
+  if (doTrack) {
+    setStatus("create-msg", "Adding the caption track…");
+    const srt = path.join(dir, "captions.srt");
+    fs.writeFileSync(srt, toSrt(list), "utf8");
+    const r = await hostJson(`csp_pr_addCaptionTrack(${JSON.stringify(srt)})`);
+    if (r.ok) done.push("caption track");
+    else problems.push(r.error);
+  }
+
+  if (doOverlay) {
+    const { first, duration } = await renderOverlay(dir, style);
+    setStatus("create-msg", "Placing the animated captions…");
+    const r = await hostJson(`csp_pr_placeOverlay(${JSON.stringify(first)}, ${timeline.fps}, 0, ${duration})`);
+    if (r.ok) done.push(`animated captions on V${r.track}`);
+    else problems.push(r.error);
+  }
+
+  if (doSfx) {
+    const times = list.filter((c) => sfxFires(style, isHighlighted(c.text, style.highlightTriggerWords))).map((c) => c.start);
+    if (times.length) {
+      const samples = synthesizeSfx(style.sfxType!, 44100);
+      const vol = style.sfxVolume ?? 0.6;
+      for (let i = 0; i < samples.length; i++) samples[i] *= vol;
+      const wav = path.join(dir, `sfx-${style.sfxType}.wav`);
+      fs.writeFileSync(wav, encodeWav(samples, 44100));
+      const r = await hostJson(`csp_pr_placeSfx(${JSON.stringify(wav)}, ${JSON.stringify(JSON.stringify(times))})`);
+      if (r.ok) done.push(`${r.count} sound effects`);
+      else problems.push(r.error);
+    }
+  }
+
+  const msg = (done.length ? `Added ${done.join(", ")}. ` : "") + problems.join(" ");
+  setStatus("create-msg", msg || "Nothing was added.", problems.length ? "error" : "ok");
+}
+
+async function create() {
   if (busy || !captions.length) return;
   setBusy(true);
-  setStatus("create-msg", "Building caption layers…");
+  cancelled = false;
+  $("cancel").hidden = HOST !== "PPRO";
   try {
-    await refreshComp();
-    if (!comp) throw new Error("Open or select a composition first.");
-    const script = await api<string>("/api/export/after-effects", {
-      method: "POST",
-      headers: headers(true),
-      body: JSON.stringify({
-        captions: captions.filter((c) => c.text.trim()),
-        style: currentStyle(),
-        width: comp.width,
-        height: comp.height,
-        fps: comp.fps,
-        duration: comp.duration,
-        projectName: comp.name,
-        silent: true,
-      }),
-    });
-    const result = await evalHost(script);
-    if (result.startsWith("ok:")) {
-      const [count, note] = result.slice(3).split("|");
-      setStatus("create-msg", `Added ${count} caption layers to "${comp.name}".${note ? ` ${note[0].toUpperCase()}${note.slice(1)}.` : ""}`, note && /skipped/.test(note) ? "error" : "ok");
-    } else {
-      throw new Error(result.replace(/^error:/, "") || "After Effects didn't create the layers.");
-    }
+    if (HOST === "PPRO") await createPremiere();
+    else await createAfterEffects();
   } catch (err: any) {
-    const msg = err.code === "pro_required" ? "Creating caption layers needs a Pro license. Add your key under Account & server." : err.message;
-    setStatus("create-msg", msg, "error");
-    if (err.code === "pro_required") ($("account") as HTMLDetailsElement).open = true;
+    setStatus("create-msg", err.message || String(err), "error");
   } finally {
+    $("cancel").hidden = true;
     setBusy(false);
   }
+}
+
+// ---------- Files ----------
+
+function pickFile(title: string, types: string[]): string | null {
+  const dlg = w.cep?.fs?.showOpenDialogEx || w.cep?.fs?.showOpenDialog;
+  if (!dlg) return null;
+  const r = dlg(false, false, title, "", types);
+  return r?.data?.[0] || null;
+}
+
+function useFile() {
+  const f = pickFile("Choose an audio or video file", ["wav", "mp3", "mp4", "m4a", "aac", "mov", "aif", "aiff", "flac", "ogg", "webm"]);
+  if (!f) return;
+  chosenFile = f;
+  setStatus("status", `Using ${f.split(/[\\/]/).pop()}. Transcribe to start (Refresh to go back to the timeline).`);
+}
+
+function importSrt() {
+  const f = pickFile("Choose a subtitle file", ["srt", "vtt"]);
+  if (!f) return;
+  try {
+    const cues = parseSubtitles(nodeRequire("fs").readFileSync(f, "utf8"));
+    if (!cues.length) throw new Error("No subtitles found in that file.");
+    captions = withIds(cues);
+    runDoctor(true);
+    setStatus("status", `Imported ${captions.length} captions.`, "ok");
+  } catch (e: any) {
+    setStatus("status", e.message, "error");
+  }
+}
+
+function exportSrt() {
+  const save = w.cep?.fs?.showSaveDialogEx;
+  const path = save ? save("Save subtitles", "", ["srt"], `${timeline?.name || "captions"}.srt`)?.data : null;
+  if (!path) return;
+  nodeRequire("fs").writeFileSync(path, toSrt(captions), "utf8");
+  setStatus("fix-report", `Saved ${path}`, "ok");
 }
 
 // ---------- Init ----------
@@ -424,10 +744,30 @@ function fillSelect(id: string, options: [string, string][], value?: string) {
 
 function persist(id: string, key: string) {
   const el = $(id) as HTMLInputElement | HTMLSelectElement;
+  const saved = store.get(key);
+  if (saved !== "") {
+    if (el.type === "checkbox") (el as HTMLInputElement).checked = saved === "true";
+    else el.value = saved;
+  }
   el.addEventListener("change", () => store.set(key, el.type === "checkbox" ? String((el as HTMLInputElement).checked) : el.value));
 }
 
+async function loadPremiereHost() {
+  // host.jsx (shared JSON helpers) is the manifest's ScriptPath; add the
+  // Premiere functions on top.
+  await evalHost(`$.evalFile(${JSON.stringify(extensionFile("host/premiere.jsx"))})`);
+}
+
 function init() {
+  $("host-name").textContent = HOST === "PPRO" ? "for Premiere Pro" : "for After Effects";
+  if (HOST === "PPRO") {
+    $("timeline-title").textContent = "1 · Sequence";
+    $("comp-info").textContent = "Open a sequence with audio.";
+    $("ppro-opts").hidden = false;
+    ($("create") as HTMLButtonElement).textContent = "Add captions to sequence";
+    $("footer-note").textContent = "Files are saved in a “Caption Studio” folder next to your project.";
+  }
+
   fillSelect("spoken-language", SPOKEN_LANGUAGES.map((l) => [l.code, l.name]), store.get("spokenLanguage", "auto"));
   fillSelect(
     "target-language",
@@ -438,11 +778,7 @@ function init() {
   const applyPresetDefaults = () => {
     const p = DEFAULT_PRESETS.find((x) => x.id === ($("preset") as HTMLSelectElement).value) || DEFAULT_PRESETS[0];
     fillSelect("animation", ANIMATION_OPTIONS.map((a) => [a.value, a.label]), p.animationType);
-    fillSelect(
-      "exit",
-      [["off", "None"], ...EXIT_OPTIONS.map((e): [string, string] => [e.value, e.label])],
-      p.exitTransition ? p.exitType || "shrink" : "off"
-    );
+    fillSelect("exit", [["off", "None"], ...EXIT_OPTIONS.map((e): [string, string] => [e.value, e.label])], p.exitTransition ? p.exitType || "shrink" : "off");
     fillSelect("sfx", SFX_OPTIONS.map((o) => [o.value, o.label]), p.sfxType || "none");
     ($("y-offset") as HTMLInputElement).value = String(p.yOffset);
   };
@@ -450,34 +786,76 @@ function init() {
   $("preset").addEventListener("change", applyPresetDefaults);
 
   ($("whisper-model") as HTMLSelectElement).value = store.get("whisperModel", "base");
-  ($("max-words") as HTMLSelectElement).value = store.get("maxWords", "2");
-  const eng = store.get("engine", "whisper");
+  const eng = store.get("engine", "offline");
   const radio = document.querySelector<HTMLInputElement>(`input[name=engine][value=${eng}]`);
   if (radio) radio.checked = true;
-  syncEngine();
   document.querySelectorAll("input[name=engine]").forEach((r) => r.addEventListener("change", syncEngine));
+  syncEngine();
 
-  persist("spoken-language", "spokenLanguage");
-  persist("target-language", "targetLanguage");
-  persist("preset", "preset");
-  persist("whisper-model", "whisperModel");
-  persist("max-words", "maxWords");
+  for (const [id, key] of [
+    ["spoken-language", "spokenLanguage"],
+    ["target-language", "targetLanguage"],
+    ["preset", "preset"],
+    ["whisper-model", "whisperModel"],
+    ["max-words", "maxWords"],
+    ["fx-fillers", "fxFillers"],
+    ["fx-stutters", "fxStutters"],
+    ["fx-casing", "fxCasing"],
+    ["fx-profanity", "fxProfanity"],
+    ["fx-maxchars", "fxMaxChars"],
+    ["fx-min", "fxMin"],
+    ["fx-dict", "fxDict"],
+    ["pr-overlay", "prOverlay"],
+    ["pr-track", "prTrack"],
+    ["pr-sfx", "prSfx"],
+  ]) {
+    persist(id, key);
+  }
+
+  if (!offlineSupported()) {
+    setStatus(
+      "offline-hint",
+      `On-computer transcription needs ${APP_NAME} 2024 or newer. Update the app, or connect a server under “Server (optional)”.`,
+      "error"
+    );
+  }
 
   ($("server-url") as HTMLInputElement).value = serverUrl();
   ($("license-key") as HTMLInputElement).value = store.get("license");
   $("save-account").addEventListener("click", () => {
     store.set("server", ($("server-url") as HTMLInputElement).value.trim());
     store.set("license", ($("license-key") as HTMLInputElement).value.trim().toUpperCase());
-    refreshAccount();
+    refreshServer();
   });
-  $("buy").addEventListener("click", () => openUrl(serverUrl() + "/#pricing"));
+  $("open-site").addEventListener("click", () => openUrl(serverUrl()));
   $("plan-badge").addEventListener("click", () => (($("account") as HTMLDetailsElement).open = true));
-  $("refresh-comp").addEventListener("click", refreshComp);
+  $("refresh-comp").addEventListener("click", () => {
+    chosenFile = null;
+    refreshTimeline();
+  });
   $("transcribe").addEventListener("click", transcribe);
-  $("create").addEventListener("click", createLayers);
+  $("use-file").addEventListener("click", useFile);
+  $("import-srt").addEventListener("click", importSrt);
+  $("fix-all").addEventListener("click", () => runDoctor(false));
+  $("undo-fix").addEventListener("click", () => {
+    if (!beforeFix) return;
+    captions = beforeFix;
+    beforeFix = null;
+    $("undo-fix").hidden = true;
+    setStatus("fix-report", "Undone.");
+    renderCaptions();
+  });
+  $("export-srt").addEventListener("click", exportSrt);
+  $("create").addEventListener("click", create);
+  $("cancel").addEventListener("click", () => (cancelled = true));
 
-  refreshAccount();
-  refreshComp();
+  renderSupport(null);
+  sizePreview();
+  startPreview();
+  refreshServer();
+  (HOST === "PPRO" ? loadPremiereHost() : Promise.resolve())
+    .catch((e) => setStatus("comp-info", `Couldn't load the Premiere Pro script: ${e.message}`, "error"))
+    .then(refreshTimeline);
 }
 
 init();

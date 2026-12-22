@@ -13,6 +13,8 @@ const fn = path.join(out, "functions", "api.func");
 
 fs.rmSync(out, { recursive: true, force: true });
 execSync("npx vite build", { stdio: "inherit" });
+// The free plugin download, served at /downloads/caption-studio-pro-plugin.zip
+execSync("node ae-plugin/build.mjs --zip --copy-to=dist/downloads", { stdio: "inherit" });
 
 fs.mkdirSync(path.join(out, "static"), { recursive: true });
 fs.cpSync(path.join(root, "dist"), path.join(out, "static"), { recursive: true });
