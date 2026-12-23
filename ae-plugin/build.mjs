@@ -7,7 +7,7 @@
  * users can still change it under "Account & server".
  */
 import { build } from "esbuild";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createZip, listFiles } from "./zip.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,10 @@ if (!/^https?:\/\/[^/\s]+/.test(serverUrl)) {
   process.exit(1);
 }
 
+// The plugin version comes from the manifest; the panel compares it with the
+// website's plugin-version.json to tell users about updates.
+const version = /ExtensionBundleVersion="([\d.]+)"/.exec(readFileSync(join(root, "CSXS/manifest.xml"), "utf8"))[1];
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -38,6 +42,7 @@ await build({
   outfile: join(out, "panel.js"),
   define: {
     __DEFAULT_SERVER_URL__: JSON.stringify(serverUrl),
+    __PLUGIN_VERSION__: JSON.stringify(version),
     // the developer's UPI ID for the support card (override with SUPPORT_UPI_ID; "" hides it)
     __SUPPORT_UPI__: JSON.stringify(process.env.SUPPORT_UPI_ID ?? "aafatkhan666-1@okicici"),
   },
@@ -64,7 +69,7 @@ for (const f of ["index.html", "panel.css", "host", "CSXS", ".debug"]) {
 }
 // Support QR shown in the panel when no server is connected.
 cpSync(join(root, "../public/support-qr.png"), join(out, "support-qr.png"));
-console.log(`Built panel → ${out} (server: ${serverUrl})`);
+console.log(`Built panel ${version} → ${out} (server: ${serverUrl})`);
 
 if (process.argv.includes("--zip")) {
   // One zip with the installers and the panel folder. The .debug file stays
@@ -84,6 +89,11 @@ if (process.argv.includes("--zip")) {
     const dest = copyArg.slice(10);
     mkdirSync(dest, { recursive: true });
     cpSync(zip, join(dest, "caption-studio-pro-plugin.zip"));
+    // Read by installed panels to offer the update.
+    writeFileSync(
+      join(dest, "plugin-version.json"),
+      JSON.stringify({ version, download: "/#plugin" }, null, 2) + "\n"
+    );
     console.log(`Copied → ${join(dest, "caption-studio-pro-plugin.zip")}`);
   }
 }

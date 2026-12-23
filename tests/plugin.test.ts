@@ -161,3 +161,11 @@ test("plugin build output exists after build:plugin", { skip: !existsSync("ae-pl
     assert.ok(existsSync(join("ae-plugin/dist", f)), f);
   }
 });
+
+test("compareVersions orders dotted versions numerically", async () => {
+  const { compareVersions } = await import("../ae-plugin/src/version");
+  assert.equal(compareVersions("2.1.0", "2.0.9"), 1);
+  assert.equal(compareVersions("2.10.0", "2.9.0"), 1);
+  assert.equal(compareVersions("2.1", "2.1.0"), 0);
+  assert.equal(compareVersions("1.9.9", "2.0.0"), -1);
+});

@@ -47,6 +47,11 @@ function appUrl(req: express.Request) {
 // CORS for the API so the After Effects panel (which runs from a local
 // file:// origin) can call it. Auth is via headers, never cookies, so a
 // wildcard origin doesn't expose anything.
+app.use("/downloads", (_req, res, next) => {
+  // installed plugins read plugin-version.json to offer updates
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  next();
+});
 app.use("/api", (req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-License-Key, X-Client-Id");

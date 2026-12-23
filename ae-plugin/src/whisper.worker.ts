@@ -78,7 +78,14 @@ async function load(size: OfflineModel) {
               files[p.file] = { loaded: p.loaded, total: p.total };
               const all = Object.values(files);
               const pct = all.reduce((a, f) => a + f.loaded, 0) / all.reduce((a, f) => a + f.total, 0);
-              post({ type: "progress", stage: "Downloading speech model (first time only)…", progress: Math.round(pct * 100) });
+              const mb = (n: number) => Math.round(n / 1048576);
+              const got = all.reduce((a, f) => a + f.loaded, 0);
+              const size = all.reduce((a, f) => a + f.total, 0);
+              post({
+                type: "progress",
+                stage: `Downloading the speech model, one time only: ${mb(got)} of ${mb(size)} MB…`,
+                progress: Math.round(pct * 100),
+              });
             }
           },
         } as any)
