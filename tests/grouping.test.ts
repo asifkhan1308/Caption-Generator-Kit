@@ -45,3 +45,37 @@ test("elisions stay attached to their word", () => {
   const out = groupWords([w(" J", 0, 0.1), w("'adore,", 0.1, 0.5), w(" je", 0.6, 0.7), w(" n", 0.7, 0.8), w("'aime", 0.8, 1.0), w(" pas.", 1.0, 1.3)]);
   assert.deepEqual(out.map((c) => c.text), ["J'adore,", "je n'aime", "pas."]);
 });
+
+test("languages without spaces are cut into short, timed captions", () => {
+  // What offline Whisper returned for a real Japanese clip: one 6-second "word".
+  const ja = "森永の美味しい牛乳は濃い青色に牛乳瓶をあしらった伝統のパック牛乳である";
+  const caps = groupWords([{ text: ja, start: 0.56, end: 6.4 }]);
+  assert.ok(caps.length >= 4, `split into ${caps.length}`);
+  assert.equal(caps.map((c) => c.text).join(""), ja, "no text lost and no spaces added");
+  for (const c of caps) {
+    assert.ok([...c.text].length <= 10, `"${c.text}" fits on screen`);
+    assert.ok(c.end > c.start);
+  }
+  assert.equal(caps[0].start, 0.56);
+  assert.equal(caps[caps.length - 1].end, 6.4);
+  for (let i = 1; i < caps.length; i++) assert.ok(caps[i].start >= caps[i - 1].end - 1e-6, "in order");
+
+  // Cuts after punctuation when it can.
+  const zh = groupWords([{ text: "我们今天去公园，然后一起吃晚饭。", start: 0, end: 3 }]);
+  assert.equal(zh[0].text, "我们今天去公园，");
+
+  // Latin text keeps its spaces.
+  assert.equal(groupWords([{ text: "hello", start: 0, end: 0.3 }, { text: "world", start: 0.3, end: 0.6 }])[0].text, "hello world");
+});
+
+test("Caption Doctor merges Japanese captions without adding spaces", async () => {
+  const { fixCaptions } = await import("../shared/captionFixer");
+  const r = fixCaptions(
+    [
+      { id: "1", text: "牛乳は", start: 0, end: 0.1 },
+      { id: "2", text: "濃い", start: 0.1, end: 1 },
+    ],
+    { mergeUnder: 0.3 } as any
+  );
+  assert.equal(r.captions[0].text, "牛乳は濃い");
+});

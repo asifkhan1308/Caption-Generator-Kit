@@ -13,6 +13,8 @@
  *     by too quickly.
  */
 
+import { joinText } from "../src/lib/captionGrouping";
+
 export interface FixableCaption {
   id?: string;
   text: string;
@@ -319,13 +321,13 @@ export function fixCaptions<T extends FixableCaption>(input: T[], options: FixOp
       }
       const prev = out[out.length - 1];
       const next = caps[i + 1];
-      const fits = (a: string, b: string) => o.maxChars <= 0 || (a + " " + b).length <= o.maxChars;
+      const fits = (a: string, b: string) => o.maxChars <= 0 || joinText(a, b).length <= o.maxChars;
       if (prev && c.start - prev.end < 0.3 && fits(prev.text, c.text)) {
-        prev.text = `${prev.text} ${c.text}`;
+        prev.text = joinText(prev.text, c.text);
         prev.end = Math.max(prev.end, c.end);
         n.merged = (n.merged || 0) + 1;
       } else if (next && next.start - c.end < 0.3 && fits(c.text, next.text)) {
-        caps[i + 1] = { ...next, text: `${c.text} ${next.text}`, start: c.start };
+        caps[i + 1] = { ...next, text: joinText(c.text, next.text), start: c.start };
         n.merged = (n.merged || 0) + 1;
       } else {
         out.push(c);
