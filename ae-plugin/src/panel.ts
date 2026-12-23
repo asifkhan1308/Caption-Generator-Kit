@@ -525,7 +525,13 @@ async function transcribe() {
     if (!captions.length) throw new Error("No speech was found in the audio.");
     runDoctor(true);
     const lang = detected ? SPOKEN_LANGUAGES.find((l) => l.code === detected)?.name ?? detected : null;
-    setStatus("status", `Done: ${captions.length} captions${lang ? ` · ${lang}` : ""}.`, "ok");
+    const autoDetected = ($("spoken-language") as HTMLSelectElement).value === "auto";
+    setStatus(
+      "status",
+      `Done: ${captions.length} captions${lang ? ` · ${lang}` : ""}.` +
+        (lang && autoDetected ? ` Wrong language? Choose it under Spoken language and transcribe again.` : ""),
+      "ok"
+    );
   } catch (err: any) {
     setStatus("status", err.message || String(err), "error");
     if (err.code === "whisper_unavailable") $("whisper-off").hidden = false;
