@@ -27,7 +27,9 @@ jobs:
         include:
           - os: windows-latest
             platform: windows
-          - os: macos-latest
+          # Intel Mac: Adobe's signing tool is an Intel binary, and Apple-silicon
+          # runners have often been unavailable for long stretches.
+          - os: macos-15-intel
             platform: mac
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

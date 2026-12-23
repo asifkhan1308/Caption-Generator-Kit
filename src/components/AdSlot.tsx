@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Heart } from "lucide-react";
 import { hasSupport, useAppConfig } from "../lib/account";
 
@@ -37,6 +37,8 @@ export default function AdSlot({
   const insRef = useRef<HTMLModElement | null>(null);
   const ads = config?.ads;
   const client = ads?.adsenseClient || "";
+  // Blocked, not yet approved or no ad to show: fall back instead of an empty box.
+  const [unfilled, setUnfilled] = useState(false);
 
   useEffect(() => {
     if (!client || !insRef.current || insRef.current.dataset.adsbygoogleStatus) return;
@@ -44,18 +46,24 @@ export default function AdSlot({
     try {
       ((window as any).adsbygoogle = (window as any).adsbygoogle || []).push({});
     } catch {
-      // ad blockers: leave the slot empty
+      // ad blockers: handled by the check below
     }
+    const ins = insRef.current;
+    const timer = window.setTimeout(() => {
+      const filled = ins.dataset.adStatus === "filled" || !!ins.querySelector("iframe");
+      if (!filled) setUnfilled(true);
+    }, 6000);
+    return () => window.clearTimeout(timer);
   }, [client]);
 
   if (!config) return null;
 
-  const frame = `w-full rounded-xl border border-white/[0.06] bg-[#1C1C1E]/60 overflow-hidden ${className}`;
+  const frame = `w-full self-stretch rounded-xl border border-white/[0.06] bg-[#1C1C1E]/60 overflow-hidden ${className}`;
   const label = (
     <span className="block px-3 pt-2 text-[10px] uppercase tracking-wider text-[#636366]">Advertisement</span>
   );
 
-  if (client) {
+  if (client && !unfilled) {
     const slot = ads!.slots[placement];
     return (
       <div className={frame} data-ad-placement={placement}>
