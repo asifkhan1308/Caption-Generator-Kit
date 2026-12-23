@@ -40,9 +40,19 @@ mkdirSync(stage, { recursive: true });
 // Customer builds never include the .debug (remote debugging) file.
 cpSync(dist, stage, { recursive: true, filter: (p) => !p.endsWith(".debug") });
 
-const run = (args, opts = {}) => execFileSync(tool, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...opts });
-
 const password = process.env.ZXP_CERT_PASSWORD || randomBytes(18).toString("base64url");
+// keep the password out of CI logs
+if (process.env.GITHUB_ACTIONS) console.log(`::add-mask::${password}`);
+
+/** Runs ZXPSignCmd; on failure throws its own output (it reports errors on stdout), never the command line. */
+const run = (args) => {
+  try {
+    return execFileSync(tool, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (e) {
+    const said = `${e.stdout || ""} ${e.stderr || ""}`.replaceAll(password, "***").trim();
+    throw new Error(`ZXPSignCmd ${args[0]} failed${said ? `: ${said}` : ` (exit ${e.status})`}`);
+  }
+};
 const cert = join(work, "cert.p12");
 if (process.env.ZXP_CERT_BASE64) {
   writeFileSync(cert, Buffer.from(process.env.ZXP_CERT_BASE64, "base64"));
@@ -51,14 +61,23 @@ if (process.env.ZXP_CERT_BASE64) {
 }
 
 const zxp = join(work, "caption-studio-pro.zxp");
-try {
-  run(["-sign", stage, zxp, cert, password, "-tsa", "http://timestamp.digicert.com"]);
-} catch (e) {
-  // Without a timestamp the signature is still valid until the certificate expires.
-  console.warn(`Timestamping failed (${String(e.stderr || e.message).trim()}); signing without it.`);
+// A timestamp keeps the signature valid after the certificate expires. Try a
+// few public servers; without one it's still valid for the certificate's life.
+const tsas = ["http://timestamp.digicert.com", "http://timestamp.sectigo.com", "http://timestamp.globalsign.com/tsa/r6advanced1"];
+let signedOk = false;
+for (const tsa of [...tsas, null]) {
   rmSync(zxp, { force: true });
-  run(["-sign", stage, zxp, cert, password]);
+  try {
+    run(["-sign", stage, zxp, cert, password, ...(tsa ? ["-tsa", tsa] : [])]);
+    console.log(tsa ? `Signed with timestamp from ${tsa}` : "Signed without a timestamp");
+    signedOk = true;
+    break;
+  } catch (e) {
+    if (!tsa) throw e;
+    console.warn(`Timestamp from ${tsa} failed: ${e.message}`);
+  }
 }
+if (!signedOk) process.exit(1);
 const verify = run(["-verify", zxp]);
 console.log(verify.trim());
 if (!/verified successfully/i.test(verify)) {
