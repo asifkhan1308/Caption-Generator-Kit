@@ -11,7 +11,7 @@ import { DEFAULT_PRESETS } from "../../src/constants/presets";
 import { ANIMATION_OPTIONS, EXIT_OPTIONS } from "../../src/constants/motion";
 import { SFX_OPTIONS, encodeWav, synthesizeSfx, sfxFires } from "../../shared/sfx";
 import { TARGET_LANGUAGES } from "../../src/constants/languages";
-import { SPOKEN_LANGUAGES } from "../../src/lib/spokenLanguages";
+import { SPOKEN_LANGUAGES, wrongScriptHint } from "../../src/lib/spokenLanguages";
 import { groupWords, segmentsToWords } from "../../src/lib/captionGrouping";
 import { fixCaptions, type FixOptions } from "../../shared/captionFixer";
 import { generateAfterEffectsScript, isHighlighted } from "../../shared/afterEffects";
@@ -526,11 +526,16 @@ async function transcribe() {
     runDoctor(true);
     const lang = detected ? SPOKEN_LANGUAGES.find((l) => l.code === detected)?.name ?? detected : null;
     const autoDetected = ($("spoken-language") as HTMLSelectElement).value === "auto";
+    const scriptHint = wrongScriptHint(detected, captions.map((c) => c.text).join(" "));
     setStatus(
       "status",
       `Done: ${captions.length} captions${lang ? ` · ${lang}` : ""}.` +
-        (lang && autoDetected ? ` Wrong language? Choose it under Spoken language and transcribe again.` : ""),
-      "ok"
+        (scriptHint
+          ? ` ${scriptHint}`
+          : lang && autoDetected
+            ? ` Wrong language? Choose it under Spoken language and transcribe again.`
+            : ""),
+      scriptHint ? "error" : "ok"
     );
   } catch (err: any) {
     setStatus("status", err.message || String(err), "error");

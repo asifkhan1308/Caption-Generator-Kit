@@ -12,6 +12,7 @@ import {
   transcribeLocally,
   WhisperModelSize,
 } from "./lib/localTranscriber";
+import { wrongScriptHint } from "./lib/spokenLanguages";
 import StyleSidebar from "./components/StyleSidebar";
 import VideoCanvasPreview from "./components/VideoCanvasPreview";
 import CaptionsEditor from "./components/CaptionsEditor";
@@ -424,6 +425,8 @@ export default function App() {
         if (transcript.length === 0) {
           throw new Error("No speech was detected in this clip.");
         }
+        const scriptHint = wrongScriptHint(local.language, transcript.map((c) => c.text).join(" "));
+        if (scriptHint) setApiError(scriptHint);
         claimId = null; // success: keep the usage
       } else {
         let base64Audio = cachedAudioBase64Ref.current;
@@ -1175,7 +1178,7 @@ export default function App() {
             </div>
           )}
         </div>
-        <AdSlot placement="banner" onSupport={() => setSupportOpen(true)} className="mt-6" />
+        <AdSlot placement="banner" onSupport={() => setSupportOpen(true)} className="lg:col-span-12" />
       </main>
 
       <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />

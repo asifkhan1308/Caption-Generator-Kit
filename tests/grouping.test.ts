@@ -79,3 +79,12 @@ test("Caption Doctor merges Japanese captions without adding spaces", async () =
   );
   assert.equal(r.captions[0].text, "牛乳は濃い");
 });
+
+test("flags Hindi written in Urdu script", async () => {
+  const { wrongScriptHint } = await import("../src/lib/spokenLanguages");
+  // What the Balanced model returned for real Hindi speech.
+  assert.match(wrongScriptHint("hi", "ان دنوں میں یوھنہ ببتصمدینے والا آخر") ?? "", /Urdu script/);
+  assert.equal(wrongScriptHint("hi", "उन दिनों में यूहन्ना"), null);
+  assert.equal(wrongScriptHint("ur", "ان دنوں میں"), null);
+  assert.equal(wrongScriptHint(null, "ان دنوں"), null);
+});

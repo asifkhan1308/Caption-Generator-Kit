@@ -105,3 +105,18 @@ export const SPOKEN_LANGUAGES: { code: string; name: string }[] = [
   { code: "yi", name: "Yiddish" },
   { code: "yo", name: "Yoruba" },
 ];
+
+const DEVANAGARI_LANGUAGES = new Set(["hi", "mr", "ne"]);
+
+/**
+ * The smaller Whisper models often write Hindi in Urdu (Arabic) script.
+ * Returns a hint when the captions are in the wrong script for the language.
+ */
+export function wrongScriptHint(language: string | null | undefined, text: string): string | null {
+  if (!language || !DEVANAGARI_LANGUAGES.has(language)) return null;
+  const arabic = (text.match(/\p{Script=Arabic}/gu) || []).length;
+  const devanagari = (text.match(/\p{Script=Devanagari}/gu) || []).length;
+  if (arabic <= devanagari) return null;
+  const name = (SPOKEN_LANGUAGES.find((l) => l.code === language)?.name ?? language).split(" / ")[0];
+  return `${name} came out in Urdu script. Choose the Accurate model (250 MB) and transcribe again for Devanagari.`;
+}
