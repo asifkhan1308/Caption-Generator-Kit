@@ -41,7 +41,8 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build the panel
-        run: node ae-plugin/build.mjs
+        # --with-model puts the Balanced speech model inside, so nothing downloads after install
+        run: node ae-plugin/build.mjs --with-model=base
         env:
           # the website the panel links to and checks for updates (Settings › Variables)
           SITE_URL: ${{ vars.SITE_URL }}

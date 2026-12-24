@@ -107,7 +107,7 @@ const FAQ = [
   },
   {
     q: "Does it need internet or AI credits?",
-    a: "No credits and no API key. The first run downloads an open-source Whisper speech model once (40–250 MB). After that it works fully offline. Fixing captions (timing, overlaps, fillers) uses plain rules, not AI.",
+    a: "No credits and no API key. The plugin comes with the open-source Whisper speech model inside, so it works offline straight after installing. On the website, the first run downloads the model once (40–250 MB). Fixing captions (timing, overlaps, fillers) uses plain rules, not AI.",
   },
   {
     q: "How does the After Effects export work?",

@@ -13,8 +13,15 @@ const fn = path.join(out, "functions", "api.func");
 
 fs.rmSync(out, { recursive: true, force: true });
 execSync("npx vite build", { stdio: "inherit" });
-// The free plugin download, served at /downloads/caption-studio-pro-plugin.zip
-execSync("node ae-plugin/build.mjs --zip --copy-to=dist/downloads", { stdio: "inherit" });
+// The free plugin download, served at /downloads/caption-studio-pro-plugin.zip,
+// with the Balanced speech model inside so users download nothing more. If the
+// model can't be fetched, the site still deploys with a panel that downloads it.
+try {
+  execSync("node ae-plugin/build.mjs --zip --with-model=base --copy-to=dist/downloads", { stdio: "inherit" });
+} catch {
+  console.warn("Could not bundle the speech model; building the plugin without it.");
+  execSync("node ae-plugin/build.mjs --zip --copy-to=dist/downloads", { stdio: "inherit" });
+}
 
 fs.mkdirSync(path.join(out, "static"), { recursive: true });
 fs.cpSync(path.join(root, "dist"), path.join(out, "static"), { recursive: true });

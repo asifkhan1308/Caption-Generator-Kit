@@ -4,6 +4,8 @@
  * internet. Files live in:
  *   macOS:   ~/Library/Application Support/CaptionStudioPro/models
  *   Windows: %APPDATA%\CaptionStudioPro\models
+ * Builds made with `build.mjs --with-model=…` also carry a model inside the
+ * extension's own models/ folder, so it works with no download at all.
  */
 import type { FromWorker, OfflineModel, ToWorker } from "./whisper.worker";
 
@@ -45,22 +47,48 @@ function modelDir(): string {
   return path.join(base, "CaptionStudioPro", "models");
 }
 
-function cacheFile(key: string): string {
-  const path = require("path");
+// build.mjs names bundled files the same way; keep the two in step.
+function cacheName(key: string): string {
   const crypto = require("crypto");
   const hash = crypto.createHash("sha1").update(key).digest("hex").slice(0, 16);
   const name = (key.split("?")[0].split("/").pop() || "file").replace(/[^\w.-]/g, "_").slice(-60);
-  return path.join(modelDir(), `${hash}-${name}`);
+  return `${hash}-${name}`;
 }
 
-function readCache(key: string): ArrayBuffer | null {
-  const fs = require("fs");
+function cacheFile(key: string): string {
+  return require("path").join(modelDir(), cacheName(key));
+}
+
+/** The extension's own models/ folder (set by the panel), for bundled models. */
+let bundledDir = "";
+export function useBundledModels(dir: string) {
+  bundledDir = dir;
+}
+
+function readFile(file: string): ArrayBuffer | null {
   try {
-    const buf: Uint8Array = fs.readFileSync(cacheFile(key));
+    const buf: Uint8Array = require("fs").readFileSync(file);
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
   } catch {
     return null;
   }
+}
+
+function readCache(key: string): ArrayBuffer | null {
+  return readFile(cacheFile(key)) ?? (bundledDir ? readFile(require("path").join(bundledDir, cacheName(key))) : null);
+}
+
+/** Models shipped inside the extension, listed in models/bundled.json. */
+export function bundledModels(): Set<OfflineModel> {
+  const out = new Set<OfflineModel>();
+  if (!bundledDir) return out;
+  try {
+    const list = JSON.parse(require("fs").readFileSync(require("path").join(bundledDir, "bundled.json"), "utf8"));
+    for (const m of list.models || []) out.add(m);
+  } catch {
+    // this build carries no model
+  }
+  return out;
 }
 
 function writeCache(key: string, data: ArrayBuffer) {
@@ -78,7 +106,7 @@ function writeCache(key: string, data: ArrayBuffer) {
 
 /** Models already on disk, so the panel can say "no download needed". */
 export function downloadedModels(): Set<OfflineModel> {
-  const out = new Set<OfflineModel>();
+  const out = bundledModels();
   try {
     const index = readCache("__index__");
     if (index) for (const m of JSON.parse(new TextDecoder().decode(index))) out.add(m);
@@ -89,7 +117,9 @@ export function downloadedModels(): Set<OfflineModel> {
 }
 
 function markDownloaded(model: OfflineModel) {
+  if (bundledModels().has(model)) return;
   const set = downloadedModels();
+  for (const m of bundledModels()) set.delete(m);
   set.add(model);
   writeCache("__index__", new TextEncoder().encode(JSON.stringify([...set])).buffer as ArrayBuffer);
 }
