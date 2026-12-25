@@ -17,4 +17,5 @@ OTHER WAYS TO INSTALL
 
 NEEDS
   After Effects or Premiere Pro 2024 or newer for on-computer transcription.
-  Internet once, to download the speech model (40-250 MB). Then it works offline.
+  No internet needed: the Balanced speech model comes inside. Fast and
+  Accurate download once (40 MB / 250 MB) if you choose them.

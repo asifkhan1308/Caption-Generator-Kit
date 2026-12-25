@@ -11,3 +11,4 @@ ae-plugin/*.zip
 ae-plugin/.zip-stage/
 .vercel/
 ae-plugin/.sign-stage/
+ae-plugin/.model-cache/

@@ -148,7 +148,7 @@ Every build writes static pages that search engines and AdSense reviewers can re
 
 ## 5. The Premiere Pro and After Effects plugin
 
-One panel works in both apps (Premiere Pro 2021+ and After Effects 2020+). Speech recognition runs **inside the panel on the user's computer** (Whisper via transformers.js in a Web Worker), so it needs no server, account or API key. The first run downloads the chosen model once (Fast ≈ 40 MB, Balanced ≈ 80 MB, Accurate ≈ 250 MB) to `~/Library/Application Support/CaptionStudioPro/models` (macOS) or `%APPDATA%\CaptionStudioPro\models` (Windows); after that it works offline. Offline mode needs WebAssembly SIMD, which Adobe's 2024 and newer apps have. In older versions the panel says so and the user can switch the engine to a Caption Studio server (Whisper or Gemini).
+One panel works in both apps (Premiere Pro 2021+ and After Effects 2020+). Speech recognition runs **inside the panel on the user's computer** (Whisper via transformers.js in a Web Worker), so it needs no server, account or API key. The signed releases and the website's download carry the Balanced model and the speech engine inside the panel (built with `node ae-plugin/build.mjs --with-model=base`), so it works offline straight after installing. Fast and Accurate download once on first use (≈ 40 MB and ≈ 250 MB) to `~/Library/Application Support/CaptionStudioPro/models` (macOS) or `%APPDATA%\CaptionStudioPro\models` (Windows); after that it works offline. Offline mode needs WebAssembly SIMD, which Adobe's 2024 and newer apps have. In older versions the panel says so and the user can switch the engine to a Caption Studio server (Whisper or Gemini).
 
 **Using it** (*Window › Extensions › Caption Studio Pro*):
 1. **Timeline**: open a sequence (Premiere) or a comp with audio (After Effects).
@@ -215,7 +215,7 @@ Everything is optional. Copy `.env.example` to `.env` and uncomment what you nee
 
 | Problem | Fix |
 |---|---|
-| "Could not load the speech model" | The first run downloads the model from Hugging Face; check the internet connection. After that it's cached. |
+| "Could not load the speech model" | Fast and Accurate (and Balanced in builds without `--with-model`) download from Hugging Face on first use; check the internet connection. After that they're cached. |
 | Gemini is greyed out | Add `GEMINI_API_KEY` to `.env` and restart. |
 | Plugin isn't under *Window › Extensions* | Unsigned panels aren't allowed yet (step 2 above), or the folder is nested one level too deep. `CSXS/manifest.xml` must be directly inside `caption-studio-pro`. |
 | Plugin says "Can't reach …" | The server isn't running, or the URL under **Account & server** is wrong. |

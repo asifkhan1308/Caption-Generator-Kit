@@ -20,7 +20,7 @@ import { parseSubtitles, toSrt } from "../../shared/subtitles";
 import type { PresetStyle } from "../../src/types";
 import { decodeAudioFile, encodeWav16, resample, toBase64 } from "./audio";
 import { compareVersions } from "./version";
-import { downloadedModels, offlineSupported, transcribeOffline, type OfflineModel } from "./offline";
+import { bundledModels, downloadedModels, offlineSupported, transcribeOffline, useBundledModels, type OfflineModel } from "./offline";
 import { browserDecode, mixTimeline, RATE } from "./premiereAudio";
 
 declare const __DEFAULT_SERVER_URL__: string;
@@ -421,7 +421,9 @@ function updateModelNote(have = safeDownloaded()) {
     parts.push(
       needsDownload
         ? `${names[model]} isn't downloaded yet: the first transcription downloads about ${sizes[model]} once, then it works offline.`
-        : `${names[model]} is downloaded and works offline.`
+        : bundledModels().has(model as OfflineModel)
+          ? `${names[model]} comes with the plugin and works offline.`
+          : `${names[model]} is downloaded and works offline.`
     );
   }
   if (model !== "small" && HARD_LANGUAGES.has(lang)) {
@@ -877,6 +879,11 @@ async function loadPremiereHost() {
 }
 
 function init() {
+  try {
+    useBundledModels(extensionFile("models"));
+  } catch {
+    // no Node: the server mode still works
+  }
   $("host-name").textContent = HOST === "PPRO" ? "for Premiere Pro" : "for After Effects";
   if (HOST === "PPRO") {
     $("timeline-title").textContent = "1 · Sequence";
