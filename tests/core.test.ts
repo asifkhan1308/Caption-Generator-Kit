@@ -84,6 +84,7 @@ function runInMockAE(script: string, fs: MockFS = { files: new Map(), writable: 
         p.numKeys = p.keys.length;
       },
       setTemporalEaseAtKey() {},
+      setInterpolationTypeAtKey(k: number, t: unknown) { (p.interp ||= [])[k] = t; },
       property(n: string) { return (p.props[n] ||= prop()); },
       addProperty(n: string) { const c = prop(); p.props[`${n}#${Object.keys(p.props).length}`] = c; return c; },
     };
@@ -148,6 +149,7 @@ function runInMockAE(script: string, fs: MockFS = { files: new Map(), writable: 
     ParagraphJustification: { LEFT_JUSTIFY: 1, RIGHT_JUSTIFY: 2, CENTER_JUSTIFY: 3 },
     PropertyValueType: { OneD: 1, TwoD: 2, ThreeD: 3 },
     KeyframeEase: function () {},
+    KeyframeInterpolationType: { LINEAR: 6612, BEZIER: 6613, HOLD: 6614 },
     app: { project, beginUndoGroup() {}, endUndoGroup() {} },
   });
   return { alerts, layers, fs, result };
@@ -342,4 +344,31 @@ test("unknown sound-effect names never reach the file system", () => {
   assert.equal(fs.files.size, 0);
   assert.equal(layers.filter((l) => l.isAudio).length, 0);
   assert.ok(!script.includes("evil"));
+});
+
+test("After Effects steps a word highlight through each caption on hold keyframes", () => {
+  const { layers, alerts } = runInMockAE(generateAfterEffectsScript({
+    captions: [{ id: "1", text: "one two three", start: 1, end: 3, words: [{ start: 1, end: 1.4 }, { start: 1.5, end: 2 }, { start: 2.2, end: 3 }] }],
+    style: { ...DEFAULT_PRESETS[0], animationType: "none", activeWordMode: "color", activeWordColor: "#FFE600" },
+    width: 1080, height: 1920, fps: 30, duration: 3,
+  }));
+  assert.match(alerts[0], /imported 1 caption/);
+  const animators = layers[0].props["ADBE Text Properties"].props["ADBE Text Animators"].props;
+  const anim: any = Object.entries(animators).find(([k]) => k.startsWith("ADBE Text Animator"))![1];
+  const fill: any = Object.entries(anim.props["ADBE Text Animator Properties"].props).find(([k]) => k.startsWith("ADBE Text Fill Color"))![1];
+  assert.deepEqual(plain(fill.value), [1, 230 / 255, 0]);
+  const sel: any = Object.values(anim.props["ADBE Text Selectors"].props)[0];
+  assert.equal(sel.props["ADBE Text Range Advanced"].props["ADBE Text Range Units"].value, 2);
+  assert.equal(sel.props["ADBE Text Range Advanced"].props["ADBE Text Range Type2"].value, 3);
+  assert.deepEqual(plain(sel.props["ADBE Text Index Start"].keys), [[1, 0], [1.5, 1], [2.2, 2]]);
+  assert.deepEqual(plain(sel.props["ADBE Text Index End"].keys), [[1, 1], [1.5, 2], [2.2, 3]]);
+  assert.deepEqual(plain(sel.props["ADBE Text Index Start"].interp.slice(1)), [6614, 6614, 6614]);
+
+  // off: no animator
+  const off = runInMockAE(generateAfterEffectsScript({
+    captions: [{ id: "1", text: "one two", start: 0, end: 1 }],
+    style: { ...DEFAULT_PRESETS[0], animationType: "none" },
+    width: 1080, height: 1920, fps: 30, duration: 1,
+  }));
+  assert.equal(Object.keys(off.layers[0].props["ADBE Text Properties"].props["ADBE Text Animators"]?.props || {}).length, 0);
 });

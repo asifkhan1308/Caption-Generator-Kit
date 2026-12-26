@@ -136,7 +136,7 @@ ${cta}`,
 <h2>3. Let Caption Doctor clean up</h2>
 <p>Raw transcripts have small problems: captions that overlap, flash by too fast or stay up too long, lines that are too long, "um" and "uh", repeated words and missing capitals. Caption Doctor fixes all of these automatically after every transcription, using plain rules rather than AI. You can also run it again with <em>Fix all issues</em>, add your own word fixes (for example brand names), and undo any change.</p>
 <h2>4. Pick a style and add it</h2>
-<p>Choose one of 32 presets, an entrance animation (20 to pick from), an exit and an optional sound effect; the panel previews the animation live. Then press <em>Add captions to sequence</em>. You get:</p>
+<p>Choose one of 33 presets, an entrance animation (20 to pick from), an exit, an optional sound effect and, under <em>Spoken word</em>, a karaoke highlight that lights up each word as it is said; the panel previews the animation live. Then press <em>Add captions to sequence</em>. You get:</p>
 <ul>
 <li><strong>Animated captions</strong> as a transparent clip on the first free video track above your footage.</li>
 <li><strong>An editable caption track</strong> with the same text, for quick edits and accessibility.</li>

@@ -11,6 +11,7 @@
  */
 import type { CaptionItem, PresetStyle } from "../src/types";
 import { SFX_TYPES, encodeWav, synthesizeSfx, toBase64, type SfxType } from "./sfx";
+import { wordTimes } from "./karaoke";
 
 /** SFX are embedded at 22.05 kHz: plenty for short effects, half the size. */
 const SFX_RATE = 22050;
@@ -132,6 +133,8 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
   const bg = parseColor(style.backgroundColor);
   const shadow = parseColor(style.shadowColor);
 
+  const karaoke = style.activeWordMode === "color" || style.activeWordMode === "box";
+  const activeColor = parseColor(style.activeWordColor || "") || highlight;
   const captions = input.captions
     .filter((c) => c.text.trim() && c.end > c.start)
     .map((c) => ({
@@ -146,6 +149,8 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
       s: Math.max(0, Math.round(c.start * 1000) / 1000),
       e: Math.round(c.end * 1000) / 1000,
       h: isHighlighted(c.text, style.highlightTriggerWords) ? 1 : 0,
+      // karaoke: when each word starts, for the word highlight
+      ...(karaoke ? { w: wordTimes(c).map((w) => Math.round(w.start * 1000) / 1000) } : {}),
     }));
 
   // Style comes from the client: only known effect names reach file paths.
@@ -160,6 +165,8 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
     fontSizePct: style.fontSize,
     fill: fill.rgb,
     highlight: highlight.rgb,
+    karaoke: karaoke ? style.activeWordMode : "",
+    activeColor: activeColor.rgb,
     stroke: stroke && style.outlineWidth > 0 ? stroke.rgb : null,
     strokeFactor: style.outlineWidth,
     bg: bg && style.backgroundOpacity > 0 ? bg.rgb : null,
@@ -494,6 +501,32 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
           st.setValueAtTime(t0, 0);
           st.setValueAtTime(Math.min(c.e, t0 + Math.max(d, c.t.length * 0.035)), 100);
           break;
+      }
+
+      // Karaoke: an animator lights up one word at a time, stepping on
+      // hold keyframes at the moment each word is spoken.
+      if (CFG.karaoke && c.w && c.w.length) {
+        try {
+          var kAnim = layer.property("ADBE Text Properties").property("ADBE Text Animators").addProperty("ADBE Text Animator");
+          kAnim.name = "Spoken word";
+          var kProps = kAnim.property("ADBE Text Animator Properties");
+          kProps.addProperty("ADBE Text Fill Color").setValue(CFG.activeColor);
+          if (CFG.karaoke === "box") kProps.addProperty("ADBE Text Scale 3D").setValue([112, 112, 100]);
+          var kSel = kAnim.property("ADBE Text Selectors").addProperty("ADBE Text Selector");
+          kSel.property("ADBE Text Range Advanced").property("ADBE Text Range Units").setValue(2);
+          kSel.property("ADBE Text Range Advanced").property("ADBE Text Range Type2").setValue(3);
+          var kStart = kSel.property("ADBE Text Index Start");
+          var kEnd = kSel.property("ADBE Text Index End");
+          for (var wi = 0; wi < c.w.length; wi++) {
+            var wt = wi === 0 ? c.s : Math.max(c.s, Math.min(c.e, c.w[wi]));
+            kStart.setValueAtTime(wt, wi);
+            kEnd.setValueAtTime(wt, wi + 1);
+          }
+          for (var wk = 1; wk <= kStart.numKeys; wk++) {
+            kStart.setInterpolationTypeAtKey(wk, KeyframeInterpolationType.HOLD);
+            kEnd.setInterpolationTypeAtKey(wk, KeyframeInterpolationType.HOLD);
+          }
+        } catch (kErr) {}
       }
 
       if (CFG.exit && c.e - c.s > 0.25) {

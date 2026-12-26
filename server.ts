@@ -465,6 +465,9 @@ app.post("/api/export/after-effects", (req, res) => {
         text: String(c.text ?? "").slice(0, 500),
         start: Number(c.start) || 0,
         end: Number(c.end) || 0,
+        ...(Array.isArray(c.words) && c.words.length <= 200
+          ? { words: c.words.map((w: any) => ({ start: Number(w?.start), end: Number(w?.end) })) }
+          : {}),
       })),
       style,
       width: Number(width) || 1080,

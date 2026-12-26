@@ -7,7 +7,7 @@
 | Who it's for | Anyone with a video | Editors in Premiere Pro and motion designers in After Effects |
 | What it does | Upload a video → captions → style → export | Transcribe the open sequence or comp **on the computer, offline** → captions added to the timeline |
 | Output | MP4 with burned-in captions and sound effects, SRT, VTT, JSON, TXT, AE script | **AE:** animated text layers + SFX layers in one undo step. **Premiere:** animated transparent caption clip on a free track + editable caption track + SFX track |
-| Styles | 32 presets · 20 entrance animations · 5 exit transitions · 6 sound effects | Same |
+| Styles | 33 presets · 20 entrance animations · 5 exit transitions · 6 sound effects · karaoke word highlight | Same |
 | Languages | 99 Whisper languages, auto-detect, translate to English | Same |
 | Clean-up | **Caption Doctor**: one click fixes overlaps, flicker gaps, too long/short captions, fillers, repeated words, capitals, your own word list. Rule-based, no AI | Same, runs automatically after transcription |
 

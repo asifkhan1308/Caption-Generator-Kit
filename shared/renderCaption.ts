@@ -5,11 +5,13 @@
  * look the same everywhere.
  */
 import type { PresetStyle } from "../src/types";
+import { activeWordIndex, captionTokens } from "./karaoke";
 
 export interface DrawableCaption {
   text: string;
   start: number;
   end: number;
+  words?: { start: number; end: number }[];
 }
 
 /** Canvas preview height the style's pixel values (shadows, spacing) were tuned at. */
@@ -377,6 +379,19 @@ export function drawCaption(
     ctx.restore();
   }
 
+  // Karaoke: the word being spoken right now, and where it sits.
+  const karaoke = activeWordBox(ctx, caption, time, style, fullText, textToRender, centerX, alignment);
+  const activeColor = style.activeWordColor || style.highlightColor || "#FFE600";
+  if (karaoke && style.activeWordMode === "box") {
+    const padX = fontSizeInPx * 0.14;
+    const boxH = fontSizeInPx * 1.18;
+    ctx.save();
+    ctx.fillStyle = activeColor;
+    roundRect(ctx, karaoke.x - padX, centerY - boxH / 2, karaoke.width + padX * 2, boxH, fontSizeInPx * 0.2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Apply Drop Shadow (Glow effect for Neon presets)
   ctx.save();
   if (dynamicShadowBlur > 0 || style.shadowOffsetX !== 0 || style.shadowOffsetY !== 0) {
@@ -425,8 +440,60 @@ export function drawCaption(
   }
 
   ctx.fillText(textToRender, centerX, centerY);
+  if (karaoke && style.activeWordMode === "color") {
+    // repaint the spoken word over the line in the highlight colour
+    ctx.shadowColor = "transparent";
+    ctx.textAlign = "left";
+    ctx.fillStyle = activeColor;
+    ctx.fillText(karaoke.word, karaoke.x, centerY);
+  }
   ctx.restore(); // Drop shadow save
   ctx.restore(); // Subtitle transform save
+}
+
+/**
+ * Position of the word being spoken, on the line as drawn (after any
+ * typewriter cut). Null when highlighting is off or the word isn't shown yet.
+ */
+function activeWordBox(
+  ctx: CanvasRenderingContext2D,
+  caption: DrawableCaption,
+  time: number,
+  style: PresetStyle,
+  fullText: string,
+  shown: string,
+  centerX: number,
+  alignment: CanvasTextAlign
+): { word: string; x: number; width: number } | null {
+  if (!style.activeWordMode || style.activeWordMode === "off") return null;
+  // tokens of the cased text line up with the caption's words
+  const tokens = captionTokens(fullText);
+  if (!tokens.length) return null;
+  const idx = activeWordIndex({ ...caption, text: fullText }, time);
+  const tok = tokens[idx];
+  if (!tok || tok.index + tok.word.length > shown.length) return null;
+  const lineWidth = ctx.measureText(shown).width;
+  const left = alignment === "left" ? centerX : alignment === "right" ? centerX - lineWidth : centerX - lineWidth / 2;
+  return {
+    word: tok.word,
+    x: left + ctx.measureText(shown.slice(0, tok.index)).width,
+    width: ctx.measureText(tok.word).width,
+  };
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.min(r, h / 2, w / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
 }
 
 /** The caption showing at `time`, if any. */

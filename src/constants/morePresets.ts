@@ -38,7 +38,7 @@ const base: Omit<PresetStyle, "id" | "name"> = {
 
 const p = (id: string, name: string, over: Partial<PresetStyle>): PresetStyle => ({ ...base, ...over, id, name });
 
-/** 16 more looks for reels, shorts, podcasts, vlogs and gaming. */
+/** 17 more looks for reels, shorts, podcasts, vlogs and gaming. */
 export const MORE_PRESETS: PresetStyle[] = [
   p("podcast-pill", "Podcast Pill", {
     fontFamily: '"Inter", "Helvetica Neue", Arial, sans-serif', fontSize: 5.6, textCase: "normal",
@@ -60,8 +60,12 @@ export const MORE_PRESETS: PresetStyle[] = [
     textColor: "#FFF7EC",
   }),
   p("karaoke-blue", "Karaoke Blue", {
-    highlightColor: "#0A84FF", textColor: "#FFFFFF", outlineWidth: 0.2, animationType: "bounce",
-    highlightTriggerWords: "love, you, me, we, heart", sfxType: "ding", sfxMode: "keywords",
+    highlightColor: "#0A84FF", textColor: "#FFFFFF", outlineWidth: 0.2, animationType: "pop",
+    activeWordMode: "box", activeWordColor: "#0A84FF",
+  }),
+  p("karaoke-yellow", "Karaoke Yellow", {
+    textColor: "#FFFFFF", outlineColor: "#000000", outlineWidth: 0.24, animationType: "fade-scale",
+    activeWordMode: "color", activeWordColor: "#FFE600", highlightColor: "#FFE600",
   }),
   p("documentary", "Documentary", {
     fontFamily: '"Georgia", "Times New Roman", serif', textCase: "normal", isBold: false, fontSize: 5.4,
