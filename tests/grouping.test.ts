@@ -88,3 +88,24 @@ test("flags Hindi written in Urdu script", async () => {
   assert.equal(wrongScriptHint("ur", "ان دنوں میں"), null);
   assert.equal(wrongScriptHint(null, "ان دنوں"), null);
 });
+
+test("writes Hindi captions in Hinglish when asked", async () => {
+  const { toHinglish } = await import("../shared/hinglish");
+  const { applySpokenScript, engineLanguage } = await import("../src/lib/spokenLanguages");
+  assert.equal(engineLanguage("hinglish"), "hi");
+  assert.equal(engineLanguage("en"), "en");
+  assert.equal(
+    toHinglish("आज हम बात करेंगे कि वीडियो को कैसे एडिट करना है।"),
+    "aaj hum baat karenge ki video ko kaise edit karna hai."
+  );
+  assert.equal(toHinglish("मुझे समझ नहीं आया"), "mujhe samajh nahi aaya");
+  assert.equal(toHinglish("रात को खाना खाया"), "raat ko khana khaya");
+  assert.equal(toHinglish("बचपन में अपना सपना"), "bachpan mein apna sapna");
+  assert.equal(toHinglish("यह फ़िल्म २०२४ में आई"), "yeh film 2024 mein aai");
+  assert.equal(toHinglish("Hello दोस्तों, it's great"), "Hello doston, it's great");
+  // nukta typed as two characters still matches
+  assert.equal(toHinglish("ज\u093Cरूर"), "zaroor");
+  const caps = [{ text: "चैनल को सब्सक्राइब करो", start: 0, end: 1 }];
+  assert.deepEqual(applySpokenScript("hinglish", caps), [{ text: "channel ko subscribe karo", start: 0, end: 1 }]);
+  assert.equal(applySpokenScript("hi", caps), caps);
+});

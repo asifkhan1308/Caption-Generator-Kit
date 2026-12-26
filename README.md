@@ -50,7 +50,7 @@ Video ─▶ audio (16 kHz) ─▶ speech recognition ─▶ word timings ─▶
 |---|---|---|
 | Cost to you | **$0** | Google bills per audio minute |
 | Setup | Nothing | Put `GEMINI_API_KEY` in `.env` |
-| Languages | Detects and transcribes 99 languages; can translate **into English** | Better on mixed/Hinglish speech; translates **into 40+ languages** |
+| Languages | Detects and transcribes 99 languages, plus **Hinglish** (Hindi written in English letters: "aaj hum baat karenge"); can translate **into English** | Better on mixed/Hinglish speech; translates **into 40+ languages** |
 | Model sizes | Fast (~40 MB), Balanced (~80 MB), Accurate (~250 MB) | — |
 
 Gemini always shows in the engine switch; it's greyed out ("Not enabled") until you add a key.

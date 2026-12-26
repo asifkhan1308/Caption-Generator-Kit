@@ -12,7 +12,7 @@ import {
   transcribeLocally,
   WhisperModelSize,
 } from "./lib/localTranscriber";
-import { wrongScriptHint } from "./lib/spokenLanguages";
+import { applySpokenScript, engineLanguage, wrongScriptHint } from "./lib/spokenLanguages";
 import StyleSidebar from "./components/StyleSidebar";
 import VideoCanvasPreview from "./components/VideoCanvasPreview";
 import CaptionsEditor from "./components/CaptionsEditor";
@@ -412,14 +412,14 @@ export default function App() {
         const local = await transcribeLocally(pcm, {
           model: localModel,
           translateToEnglish: isTranslating,
-          language: spokenLanguage,
+          language: engineLanguage(spokenLanguage),
           onProgress: (stage, prog) => {
             setTranscribeStage(stage);
             // 20–95%: model download, then inference
             setTranscribeProgress(prog >= 100 ? 95 : 20 + Math.round(prog * 0.7));
           },
         });
-        transcript = local.captions;
+        transcript = applySpokenScript(spokenLanguage, local.captions);
         cachedModels().then(setDownloadedModels);
         setDetectedLanguage(spokenLanguage === "auto" ? local.language : null);
         if (transcript.length === 0) {
@@ -464,7 +464,7 @@ export default function App() {
         }
 
         const data = await response.json();
-        transcript = data.transcript;
+        transcript = isTranslating ? data.transcript : applySpokenScript(spokenLanguage, data.transcript);
         if (!transcript || !Array.isArray(transcript)) {
           throw new Error("Invalid transcription format returned by the server.");
         }

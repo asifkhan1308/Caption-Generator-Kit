@@ -1,3 +1,5 @@
+import { toHinglish } from "../../shared/hinglish";
+
 /**
  * Spoken languages for the Whisper engines (all 99 Whisper languages):
  * the most-used first, then the rest A to Z.
@@ -5,7 +7,8 @@
 export const SPOKEN_LANGUAGES: { code: string; name: string }[] = [
   { code: "auto", name: "Auto-detect" },
   { code: "en", name: "English" },
-  { code: "hi", name: "Hindi / Hinglish" },
+  { code: "hi", name: "Hindi (हिंदी)" },
+  { code: "hinglish", name: "Hinglish (Hindi in English letters)" },
   { code: "ur", name: "Urdu" },
   { code: "bn", name: "Bengali" },
   { code: "ta", name: "Tamil" },
@@ -112,11 +115,24 @@ const DEVANAGARI_LANGUAGES = new Set(["hi", "mr", "ne"]);
  * The smaller Whisper models often write Hindi in Urdu (Arabic) script.
  * Returns a hint when the captions are in the wrong script for the language.
  */
+/**
+ * "hinglish" is a caption style, not a Whisper language: the speech is
+ * transcribed as Hindi and then written in English letters.
+ */
+export function engineLanguage(code: string): string {
+  return code === "hinglish" ? "hi" : code;
+}
+
+/** Applies the chosen script to finished captions (Hinglish → Roman letters). */
+export function applySpokenScript<T extends { text: string }>(code: string, captions: T[]): T[] {
+  return code === "hinglish" ? captions.map((c) => ({ ...c, text: toHinglish(c.text) })) : captions;
+}
+
 export function wrongScriptHint(language: string | null | undefined, text: string): string | null {
   if (!language || !DEVANAGARI_LANGUAGES.has(language)) return null;
   const arabic = (text.match(/\p{Script=Arabic}/gu) || []).length;
   const devanagari = (text.match(/\p{Script=Devanagari}/gu) || []).length;
   if (arabic <= devanagari) return null;
-  const name = (SPOKEN_LANGUAGES.find((l) => l.code === language)?.name ?? language).split(" / ")[0];
-  return `${name} came out in Urdu script. Choose the Accurate model (250 MB) and transcribe again for Devanagari.`;
+  const name = (SPOKEN_LANGUAGES.find((l) => l.code === language)?.name ?? language).split(/ [/(]/)[0];
+  return `${name} came out in Urdu script. Choose the Accurate model (250 MB) and transcribe again for Hindi or Hinglish letters.`;
 }
