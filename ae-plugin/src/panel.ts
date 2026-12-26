@@ -11,7 +11,7 @@ import { DEFAULT_PRESETS } from "../../src/constants/presets";
 import { ANIMATION_OPTIONS, EXIT_OPTIONS } from "../../src/constants/motion";
 import { SFX_OPTIONS, encodeWav, synthesizeSfx, sfxFires } from "../../shared/sfx";
 import { TARGET_LANGUAGES } from "../../src/constants/languages";
-import { SPOKEN_LANGUAGES, wrongScriptHint } from "../../src/lib/spokenLanguages";
+import { applySpokenScript, engineLanguage, SPOKEN_LANGUAGES, wrongScriptHint } from "../../src/lib/spokenLanguages";
 import { groupWords, segmentsToWords } from "../../src/lib/captionGrouping";
 import { fixCaptions, type FixOptions } from "../../shared/captionFixer";
 import { generateAfterEffectsScript, isHighlighted } from "../../shared/afterEffects";
@@ -404,7 +404,7 @@ function labelModels() {
 }
 
 /** Languages the small models handle noticeably worse than English. */
-const HARD_LANGUAGES = new Set(["hi", "ta", "te", "bn", "ur", "mr", "gu", "kn", "ml", "pa", "ne", "si", "my", "km", "lo", "am", "yo", "sw", "th", "vi", "ar", "fa"]);
+const HARD_LANGUAGES = new Set(["hi", "hinglish", "ta", "te", "bn", "ur", "mr", "gu", "kn", "ml", "pa", "ne", "si", "my", "km", "lo", "am", "yo", "sw", "th", "vi", "ar", "fa"]);
 
 /** Tells the user what the next transcription will download, and when a bigger model helps. */
 function updateModelNote(have = safeDownloaded()) {
@@ -480,7 +480,8 @@ async function transcribe() {
     const pcm = await getAudio();
     if (pcm.length < RATE * 0.3) throw new Error("There's less than a second of audio to transcribe.");
     const maxWords = Number(($("max-words") as HTMLSelectElement).value);
-    const language = ($("spoken-language") as HTMLSelectElement).value;
+    const chosenLanguage = ($("spoken-language") as HTMLSelectElement).value;
+    const language = engineLanguage(chosenLanguage);
     const translate = ($("translate-en") as HTMLInputElement).checked;
     let detected: string | undefined;
 
@@ -518,6 +519,7 @@ async function transcribe() {
       detected = res.language;
     }
 
+    if (!translate) captions = applySpokenScript(chosenLanguage, captions);
     // Whisper can stretch the last word into trailing silence: keep every
     // caption inside the audio.
     const audioEnd = pcm.length / RATE;
@@ -916,7 +918,17 @@ function init() {
   if (radio) radio.checked = true;
   document.querySelectorAll("input[name=engine]").forEach((r) => r.addEventListener("change", syncEngine));
   $("whisper-model").addEventListener("change", () => updateModelNote());
-  $("spoken-language").addEventListener("change", () => updateModelNote());
+  $("spoken-language").addEventListener("change", () => {
+    // Accurate is far better for Hindi, Hinglish and similar languages: pick
+    // it when it's already on this computer (the release builds carry it).
+    const lang = ($("spoken-language") as HTMLSelectElement).value;
+    const model = $("whisper-model") as HTMLSelectElement;
+    if (HARD_LANGUAGES.has(lang) && model.value !== "small" && safeDownloaded().has("small")) {
+      model.value = "small";
+      store.set("whisperModel", "small");
+    }
+    updateModelNote();
+  });
   syncEngine();
 
   for (const [id, key] of [

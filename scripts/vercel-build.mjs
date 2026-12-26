@@ -14,7 +14,8 @@ const fn = path.join(out, "functions", "api.func");
 fs.rmSync(out, { recursive: true, force: true });
 execSync("npx vite build", { stdio: "inherit" });
 // The free plugin download, served at /downloads/caption-studio-pro-plugin.zip,
-// with the Balanced speech model inside so users download nothing more. If the
+// with the Balanced speech model inside (the signed releases also carry
+// Accurate; it would make this file too big to host here). If the
 // model can't be fetched, the site still deploys with a panel that downloads it.
 try {
   execSync("node ae-plugin/build.mjs --zip --with-model=base --copy-to=dist/downloads", { stdio: "inherit" });

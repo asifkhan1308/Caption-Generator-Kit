@@ -25,6 +25,7 @@ import { wavDurationSeconds } from "./server/wav";
 import { adsConfig, adsenseHeadTags, adsTxt, supportConfig } from "./server/monetization";
 import fs from "fs";
 import { transcribeOnServer, wavToFloat32 } from "./server/whisper";
+import { applySpokenScript, engineLanguage } from "./src/lib/spokenLanguages";
 
 dotenv.config();
 
@@ -160,12 +161,13 @@ app.post("/api/transcribe", async (req, res) => {
       const language = typeof req.body.language === "string" ? req.body.language.slice(0, 8) : "auto";
       const result = await transcribeOnServer(wavToFloat32(Buffer.from(audio, "base64")), {
         model,
-        language,
+        language: engineLanguage(language),
         translate: wantsTranslation,
         maxWords,
       });
       refund = null;
-      return res.json({ transcript: result.captions, language: result.language, usage: usageSummary(entitlement) });
+      const captions = wantsTranslation ? result.captions : applySpokenScript(language, result.captions);
+      return res.json({ transcript: captions, language: result.language, usage: usageSummary(entitlement) });
     }
 
     // Free plan uses the default phrasing; custom instructions are a Pro perk.

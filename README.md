@@ -50,7 +50,7 @@ Video ─▶ audio (16 kHz) ─▶ speech recognition ─▶ word timings ─▶
 |---|---|---|
 | Cost to you | **$0** | Google bills per audio minute |
 | Setup | Nothing | Put `GEMINI_API_KEY` in `.env` |
-| Languages | Detects and transcribes 99 languages; can translate **into English** | Better on mixed/Hinglish speech; translates **into 40+ languages** |
+| Languages | Detects and transcribes 99 languages, plus **Hinglish** (Hindi written in English letters: "aaj hum baat karenge"); can translate **into English** | Better on mixed/Hinglish speech; translates **into 40+ languages** |
 | Model sizes | Fast (~40 MB), Balanced (~80 MB), Accurate (~250 MB) | — |
 
 Gemini always shows in the engine switch; it's greyed out ("Not enabled") until you add a key.
@@ -148,7 +148,7 @@ Every build writes static pages that search engines and AdSense reviewers can re
 
 ## 5. The Premiere Pro and After Effects plugin
 
-One panel works in both apps (Premiere Pro 2021+ and After Effects 2020+). Speech recognition runs **inside the panel on the user's computer** (Whisper via transformers.js in a Web Worker), so it needs no server, account or API key. The signed releases and the website's download carry the Balanced model and the speech engine inside the panel (built with `node ae-plugin/build.mjs --with-model=base`), so it works offline straight after installing. Fast and Accurate download once on first use (≈ 40 MB and ≈ 250 MB) to `~/Library/Application Support/CaptionStudioPro/models` (macOS) or `%APPDATA%\CaptionStudioPro\models` (Windows); after that it works offline. Offline mode needs WebAssembly SIMD, which Adobe's 2024 and newer apps have. In older versions the panel says so and the user can switch the engine to a Caption Studio server (Whisper or Gemini).
+One panel works in both apps (Premiere Pro 2021+ and After Effects 2020+). Speech recognition runs **inside the panel on the user's computer** (Whisper via transformers.js in a Web Worker), so it needs no server, account or API key. The signed releases carry the Balanced and Accurate models and the speech engine inside the panel (`node ae-plugin/build.mjs --with-model=base,small`); the website's unsigned zip carries Balanced (`--with-model=base`). Either way it works offline straight after installing. Models not inside download once on first use (Fast ≈ 40 MB, Accurate ≈ 250 MB) to `~/Library/Application Support/CaptionStudioPro/models` (macOS) or `%APPDATA%\CaptionStudioPro\models` (Windows); after that it works offline. Offline mode needs WebAssembly SIMD, which Adobe's 2024 and newer apps have. In older versions the panel says so and the user can switch the engine to a Caption Studio server (Whisper or Gemini).
 
 **Using it** (*Window › Extensions › Caption Studio Pro*):
 1. **Timeline**: open a sequence (Premiere) or a comp with audio (After Effects).
@@ -162,7 +162,7 @@ Long captions shrink automatically to stay inside the frame. Fonts that aren't i
 
 **Sound effects** are generated in code (no audio files to license). The plugin saves the chosen sound as a small WAV in a `Caption Studio SFX` folder next to your project (or in Documents if the project isn't saved), imports it once, and adds an audio layer at the start of each caption (or only captions with highlight words). This needs *Preferences › Scripting & Expressions › Allow Scripts to Write Files and Access Network*; if it's off, the captions are still created and the panel tells you how to turn it on.
 
-**Download for users (signed).** The *Plugin* GitHub workflow (`.github/workflows/plugin.yml`) builds the panel, signs it with Adobe's ZXPSignCmd on macOS and on Windows (Adobe recommends signing on the platform it's for), and on every push to `main` publishes `caption-studio-pro-mac.zip` and `caption-studio-pro-windows.zip` as the latest GitHub release (`plugin-v<version>`). The landing page's **Download for Mac / Windows** buttons link there. A signed panel loads without `PlayerDebugMode`, so the installers only turn that setting on for unsigned copies; each package also has an *If the panel is blank* script for the Adobe versions that still reject it, and the `.zxp` for ZXP installers.
+**Download for users (signed).** The *Plugin* GitHub workflow (`.github/workflows/plugin.yml`) builds the panel, signs it with Adobe's ZXPSignCmd on macOS and on Windows (Adobe recommends signing on the platform it's for), and on every push to `main` publishes `caption-studio-pro-mac.zip` and `caption-studio-pro-windows.zip` as the latest GitHub release (`plugin-v<version>`). The landing page's **Download for Mac / Windows** buttons link there. A signed panel loads without `PlayerDebugMode`, so the installers only turn that setting on for unsigned copies; each package also has an *If the panel is blank* script for the Adobe versions that still reject it, and the release also has each platform's `.zxp` for ZXP installers.
 
 - Optional repository settings: variable `SITE_URL` (your live site, so the panel links to it and checks it for updates), and secrets `ZXP_CERT_BASE64` + `ZXP_CERT_PASSWORD` to sign every release with the same certificate (otherwise each build makes a new self-signed one).
 - To release a new version, raise `ExtensionBundleVersion` in `ae-plugin/CSXS/manifest.xml`. Installed panels read `/downloads/plugin-version.json` from the site and show an update banner.
