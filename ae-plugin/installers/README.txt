@@ -17,5 +17,6 @@ OTHER WAYS TO INSTALL
 
 NEEDS
   After Effects or Premiere Pro 2024 or newer for on-computer transcription.
-  No internet needed: the Balanced speech model comes inside. Fast and
-  Accurate download once (40 MB / 250 MB) if you choose them.
+  No internet needed: the Balanced and Accurate speech models come inside
+  (Accurate is picked for Hindi and Hinglish). Fast downloads once (40 MB)
+  if you choose it. The unsigned website build carries Balanced only.

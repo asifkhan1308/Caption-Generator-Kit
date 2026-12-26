@@ -918,7 +918,17 @@ function init() {
   if (radio) radio.checked = true;
   document.querySelectorAll("input[name=engine]").forEach((r) => r.addEventListener("change", syncEngine));
   $("whisper-model").addEventListener("change", () => updateModelNote());
-  $("spoken-language").addEventListener("change", () => updateModelNote());
+  $("spoken-language").addEventListener("change", () => {
+    // Accurate is far better for Hindi, Hinglish and similar languages: pick
+    // it when it's already on this computer (the release builds carry it).
+    const lang = ($("spoken-language") as HTMLSelectElement).value;
+    const model = $("whisper-model") as HTMLSelectElement;
+    if (HARD_LANGUAGES.has(lang) && model.value !== "small" && safeDownloaded().has("small")) {
+      model.value = "small";
+      store.set("whisperModel", "small");
+    }
+    updateModelNote();
+  });
   syncEngine();
 
   for (const [id, key] of [
