@@ -9,8 +9,8 @@ IF THE PANEL IS BLANK
   Run "If the panel is blank" for your system, then restart the app.
 
 OTHER WAYS TO INSTALL
-  caption-studio-pro.zxp (signed builds) works with ZXP installers such as
-  aescripts ZXP Installer or Anastasiy's Extension Manager.
+  The signed .zxp, a separate download on the release page, works with ZXP
+  installers such as aescripts ZXP Installer or Anastasiy's Extension Manager.
   Or copy the "caption-studio-pro" folder to:
     Mac:     ~/Library/Application Support/Adobe/CEP/extensions/
     Windows: %APPDATA%\Adobe\CEP\extensions\

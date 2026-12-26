@@ -72,7 +72,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: caption-studio-pro-${{ matrix.platform }}
-          path: ae-plugin/caption-studio-pro-${{ matrix.platform }}.zip
+          path: |
+            ae-plugin/caption-studio-pro-${{ matrix.platform }}.zip
+            ae-plugin/caption-studio-pro-${{ matrix.platform }}.zxp
           if-no-files-found: error
 
   release:
@@ -94,9 +96,9 @@ jobs:
           VERSION=$(sed -n 's/.*ExtensionBundleVersion="\([0-9.]*\)".*/\1/p' ae-plugin/CSXS/manifest.xml)
           TAG="plugin-v$VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" packages/*.zip --clobber
+            gh release upload "$TAG" packages/*.zip packages/*.zxp --clobber
           else
-            gh release create "$TAG" packages/*.zip --target "$GITHUB_SHA" --latest \
+            gh release create "$TAG" packages/*.zip packages/*.zxp --target "$GITHUB_SHA" --latest \
               --title "Caption Studio Pro plugin $VERSION" \
-              --notes "Signed panel for Premiere Pro and After Effects. Download the zip for your system, unzip it and double-click the installer."
+              --notes "Signed panel for Premiere Pro and After Effects. Download the zip for your system, unzip it and double-click the installer. The .zxp files are for ZXP installers."
           fi

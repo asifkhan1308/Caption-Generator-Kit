@@ -111,9 +111,12 @@ const entries =
         ["Install on Windows.bat", join(inst, "Install on Windows.bat")],
         ["If the panel is blank (Windows).bat", join(inst, "If the panel is blank (Windows).bat")],
       ];
-entries.push(["README.txt", join(inst, "README.txt")], ["caption-studio-pro.zxp", zxp]);
+// The .zxp goes next to the zip as its own download: with the speech models
+// inside, putting it in the zip too would double the size.
+entries.push(["README.txt", join(inst, "README.txt")]);
 entries.push(...listFiles(signed, "caption-studio-pro"));
 const out = join(root, `caption-studio-pro-${platform}.zip`);
 writeFileSync(out, createZip(entries));
+cpSync(zxp, join(root, `caption-studio-pro-${platform}.zxp`));
 rmSync(cert, { force: true });
 console.log(`Signed package → ${out}`);
