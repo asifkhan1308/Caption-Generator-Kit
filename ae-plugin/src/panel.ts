@@ -16,6 +16,7 @@ import { groupWords, segmentsToWords } from "../../src/lib/captionGrouping";
 import { fixCaptions, type FixOptions } from "../../shared/captionFixer";
 import { generateAfterEffectsScript, isHighlighted } from "../../shared/afterEffects";
 import { drawCaption, activeCaptionAt, REFERENCE_HEIGHT } from "../../shared/renderCaption";
+import { ACTIVE_WORD_OPTIONS } from "../../shared/karaoke";
 import { parseSubtitles, toSrt } from "../../shared/subtitles";
 import type { PresetStyle } from "../../src/types";
 import { decodeAudioFile, encodeWav16, resample, toBase64 } from "./audio";
@@ -27,7 +28,7 @@ declare const __DEFAULT_SERVER_URL__: string;
 declare const __PLUGIN_VERSION__: string;
 declare const __SUPPORT_UPI__: string;
 
-type Caption = { id: string; text: string; start: number; end: number };
+type Caption = { id: string; text: string; start: number; end: number; words?: { start: number; end: number }[] };
 type Host = "AEFT" | "PPRO";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -174,8 +175,14 @@ const fmt = (t: number) => {
 };
 
 let idSeq = 0;
-const withIds = (list: { text: string; start: number; end: number }[]): Caption[] =>
-  list.map((c) => ({ id: `c${++idSeq}`, text: c.text, start: Number(c.start), end: Number(c.end) }));
+const withIds = (list: { text: string; start: number; end: number; words?: Caption["words"] }[]): Caption[] =>
+  list.map((c) => ({
+    id: `c${++idSeq}`,
+    text: c.text,
+    start: Number(c.start),
+    end: Number(c.end),
+    ...(Array.isArray(c.words) ? { words: c.words.map((w) => ({ start: Number(w.start), end: Number(w.end) })) } : {}),
+  }));
 
 // ---------- Support the developer ----------
 
@@ -590,6 +597,8 @@ function currentStyle(): PresetStyle {
     exitType: (exit === "off" ? preset.exitType : exit) as PresetStyle["exitType"],
     sfxType: ($("sfx") as HTMLSelectElement).value as PresetStyle["sfxType"],
     yOffset: Number(($("y-offset") as HTMLInputElement).value),
+    activeWordMode: ($("active-word") as HTMLSelectElement).value as PresetStyle["activeWordMode"],
+    activeWordColor: ($("active-color") as HTMLInputElement).value,
     ...(textCase ? { textCase: textCase as PresetStyle["textCase"] } : {}),
   };
 }
@@ -908,6 +917,9 @@ function init() {
     fillSelect("exit", [["off", "None"], ...EXIT_OPTIONS.map((e): [string, string] => [e.value, e.label])], p.exitTransition ? p.exitType || "shrink" : "off");
     fillSelect("sfx", SFX_OPTIONS.map((o) => [o.value, o.label]), p.sfxType || "none");
     ($("y-offset") as HTMLInputElement).value = String(p.yOffset);
+    fillSelect("active-word", ACTIVE_WORD_OPTIONS.map((o) => [o.value, o.label]), p.activeWordMode || "off");
+    const color = p.activeWordColor || p.highlightColor;
+    ($("active-color") as HTMLInputElement).value = /^#[0-9a-f]{6}$/i.test(color) ? color : "#FFE600";
   };
   applyPresetDefaults();
   $("preset").addEventListener("change", applyPresetDefaults);

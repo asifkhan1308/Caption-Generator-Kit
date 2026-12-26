@@ -3,6 +3,8 @@ export interface CaptionItem {
   text: string;
   start: number; // in seconds
   end: number;   // in seconds
+  /** when each word is spoken, from transcription (for word highlighting) */
+  words?: { start: number; end: number }[];
 }
 
 export type TextCaseType = "uppercase" | "lowercase" | "capitalize" | "normal";
@@ -28,6 +30,8 @@ export type AnimationType =
   | "glitch"
   | "elastic"
   | "none";
+
+export type ActiveWordMode = "off" | "color" | "box";
 
 /** How a caption leaves the screen when exitTransition is on. */
 export type ExitType = "shrink" | "fade" | "slide-down" | "blur" | "pop-out";
@@ -60,6 +64,12 @@ export interface PresetStyle {
   isBold: boolean;
   isItalic: boolean;
   highlightTriggerWords: string; // comma-separated trigger list
+  /**
+   * Karaoke: light up the word being spoken. "color" recolours it,
+   * "box" puts a rounded box behind it. Default "off".
+   */
+  activeWordMode?: ActiveWordMode;
+  activeWordColor?: string; // default: highlightColor
   backgroundPaddingX: number; // horizontal padding as factor of font size
   backgroundPaddingY: number; // vertical padding as factor of font size
   textAlignment: "left" | "center" | "right";

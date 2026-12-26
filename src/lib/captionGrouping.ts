@@ -7,6 +7,8 @@ export interface TimedText {
   text: string;
   start: number;
   end: number;
+  /** timing of each space-separated word in `text` (set by groupWords) */
+  words?: { start: number; end: number }[];
 }
 
 export interface GroupOptions {
@@ -166,11 +168,14 @@ export function groupWords(
 
   const flush = () => {
     if (!cur.length) return;
-    groups.push({
-      text: cur.reduce((acc, w) => joinText(acc, w.text), ""),
-      start: cur[0].start,
-      end: cur[cur.length - 1].end,
-    });
+    const text = cur.reduce((acc, w) => joinText(acc, w.text), "");
+    const group: TimedText = { text, start: cur[0].start, end: cur[cur.length - 1].end };
+    // word timings line up with the caption's space-separated words (not
+    // with joined-up scripts like Japanese, which then share time by length)
+    if (text.split(/\s+/).filter(Boolean).length === cur.length) {
+      group.words = cur.map((w) => ({ start: w.start, end: w.end }));
+    }
+    groups.push(group);
     cur = [];
   };
 
@@ -201,10 +206,12 @@ export function groupWords(
     const gap = groups[i + 1].start - groups[i].end;
     if (gap > 0 && gap < 0.5) groups[i].end = groups[i + 1].start;
   }
+  const r = (t: number) => Math.round(t * 1000) / 1000;
   return groups.map((g) => ({
     text: g.text,
-    start: Math.round(g.start * 1000) / 1000,
-    end: Math.round(g.end * 1000) / 1000,
+    start: r(g.start),
+    end: r(g.end),
+    ...(g.words ? { words: g.words.map((w) => ({ start: r(w.start), end: r(w.end) })) } : {}),
   }));
 }
 

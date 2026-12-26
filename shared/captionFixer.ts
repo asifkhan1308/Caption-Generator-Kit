@@ -14,12 +14,15 @@
  */
 
 import { joinText } from "../src/lib/captionGrouping";
+import { captionTokens, mergeWordTimes, realignWords, type WordTime } from "./karaoke";
 
 export interface FixableCaption {
   id?: string;
   text: string;
   start: number;
   end: number;
+  /** when each word is spoken; kept in step with splits, merges and edits */
+  words?: WordTime[];
 }
 
 export interface FixOptions {
@@ -177,6 +180,13 @@ function applyCasing(caps: FixableCaption[], n: Counter) {
   }
 }
 
+/** Word timings of two captions joined into one, if they still line up. */
+function joinedWords(a: FixableCaption, b: FixableCaption): WordTime[] | undefined {
+  const joined = captionTokens(joinText(a.text, b.text)).length;
+  const words = mergeWordTimes([a, b]);
+  return words && words.length === joined ? words : undefined;
+}
+
 /** Splits a caption into roughly equal-length parts, timed by character share. */
 function splitCaption<T extends FixableCaption>(c: T, maxChars: number, maxWords: number): T[] {
   const words = c.text.split(" ");
@@ -216,15 +226,22 @@ function splitCaption<T extends FixableCaption>(c: T, maxChars: number, maxWords
   });
   if (cur.length) chunks.push(cur);
 
+  // With word timings, each part starts when its first word is spoken.
+  const wt = c.words && c.words.length === words.length ? c.words : undefined;
   const total = chunks.reduce((a, ch) => a + ch.join(" ").length, 0);
   const dur = c.end - c.start;
   let t = c.start;
+  let w0 = 0;
   return chunks.map((ch, i) => {
     const text = ch.join(" ");
-    const end = i === chunks.length - 1 ? c.end : t + (dur * text.length) / total;
+    const last = i === chunks.length - 1;
+    const end = last ? c.end : wt ? wt[w0 + ch.length].start : t + (dur * text.length) / total;
     const piece = { ...c, text, start: round(t), end: round(end) };
+    if (wt) piece.words = wt.slice(w0, w0 + ch.length);
+    else delete piece.words;
     if (c.id !== undefined) piece.id = i === 0 ? c.id : `${c.id}-${i + 1}`;
     t = end;
+    w0 += ch.length;
     return piece;
   });
 }
@@ -294,7 +311,13 @@ export function fixCaptions<T extends FixableCaption>(input: T[], options: FixOp
       n.removed = (n.removed || 0) + 1;
       continue;
     }
-    kept.push({ ...c, text });
+    const piece = { ...c, text };
+    if (c.words) {
+      const words = realignWords(c.text, c.words, text);
+      if (words) piece.words = words;
+      else delete piece.words;
+    }
+    kept.push(piece);
   }
   caps = kept;
 
@@ -323,11 +346,17 @@ export function fixCaptions<T extends FixableCaption>(input: T[], options: FixOp
       const next = caps[i + 1];
       const fits = (a: string, b: string) => o.maxChars <= 0 || joinText(a, b).length <= o.maxChars;
       if (prev && c.start - prev.end < 0.3 && fits(prev.text, c.text)) {
+        const words = joinedWords(prev, c);
         prev.text = joinText(prev.text, c.text);
         prev.end = Math.max(prev.end, c.end);
+        if (words) prev.words = words;
+        else delete prev.words;
         n.merged = (n.merged || 0) + 1;
       } else if (next && next.start - c.end < 0.3 && fits(c.text, next.text)) {
+        const words = joinedWords(c, next);
         caps[i + 1] = { ...next, text: joinText(c.text, next.text), start: c.start };
+        if (words) caps[i + 1].words = words;
+        else delete caps[i + 1].words;
         n.merged = (n.merged || 0) + 1;
       } else {
         out.push(c);

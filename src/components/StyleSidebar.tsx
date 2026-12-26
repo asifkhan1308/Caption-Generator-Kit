@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { PresetStyle, TextCaseType } from "../types";
 import { ANIMATION_OPTIONS, EXIT_OPTIONS } from "../constants/motion";
 import { SFX_OPTIONS } from "../../shared/sfx";
+import { ACTIVE_WORD_OPTIONS } from "../../shared/karaoke";
 import { playSfx, resumeAudio } from "../lib/audioEngine";
 import { DEFAULT_PRESETS } from "../constants/presets";
 import {
@@ -714,6 +715,43 @@ export default function StyleSidebar({
                   disabled={isExporting}
                   className="w-full apple-slider cursor-pointer focus:outline-none"
                 />
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <label className="text-xs font-medium text-[#86868B] block">
+                  Spoken Word Highlight (karaoke)
+                </label>
+                <div className="flex items-center gap-2">
+                  <div className="grid grid-cols-3 gap-1 flex-1 bg-[#1C1C1E] border border-white/[0.06] rounded-lg p-1">
+                    {ACTIVE_WORD_OPTIONS.map((o) => (
+                      <button
+                        key={o.value}
+                        type="button"
+                        onClick={() => updateStyleParam("activeWordMode", o.value)}
+                        disabled={isExporting}
+                        className={`text-[11px] font-medium rounded-md py-1.5 transition ${
+                          (currentStyle.activeWordMode || "off") === o.value
+                            ? "bg-[#0A84FF] text-white"
+                            : "text-[#86868B] hover:text-[#F5F5F7]"
+                        }`}
+                      >
+                        {o.value === "off" ? "Off" : o.value === "color" ? "Colour" : "Box"}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="color"
+                    aria-label="Spoken word colour"
+                    value={(() => {
+                      const c = currentStyle.activeWordColor || currentStyle.highlightColor;
+                      return /^#[0-9a-f]{6}$/i.test(c) ? c : "#FFE600";
+                    })()}
+                    onChange={(e) => updateStyleParam("activeWordColor", e.target.value)}
+                    disabled={isExporting || (currentStyle.activeWordMode || "off") === "off"}
+                    className="w-6 h-6 rounded-md cursor-pointer bg-transparent border-0 disabled:opacity-40"
+                  />
+                </div>
+                <p className="text-[11px] text-[#86868B]">Lights up each word as it is said.</p>
               </div>
 
               <div className="space-y-1.5 pt-1">

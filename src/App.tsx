@@ -475,6 +475,9 @@ export default function App() {
         text: item.text,
         start: parseFloat(item.start),
         end: parseFloat(item.end),
+        ...(Array.isArray(item.words)
+          ? { words: item.words.map((w: any) => ({ start: Number(w.start), end: Number(w.end) })) }
+          : {}),
       }));
 
       // Caption Doctor runs automatically with the user's saved settings
