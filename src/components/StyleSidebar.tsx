@@ -754,6 +754,30 @@ export default function StyleSidebar({
                 <p className="text-[11px] text-[#86868B]">Lights up each word as it is said.</p>
               </div>
 
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                {([
+                  ["autoKeywords", "Auto keywords", "Colour the punchiest word"],
+                  ["autoEmoji", "Auto emoji", "💰 🔥 😂 above matching captions"],
+                ] as const).map(([key, label, hint]) => (
+                  <label
+                    key={key}
+                    className="flex items-start gap-2 bg-[#1C1C1E] border border-white/[0.06] px-3 py-2 rounded-lg cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={!!currentStyle[key]}
+                      onChange={(e) => updateStyleParam(key, e.target.checked)}
+                      disabled={isExporting}
+                      className="mt-0.5 accent-[#0A84FF]"
+                    />
+                    <span>
+                      <span className="text-xs font-medium text-[#F5F5F7] block">{label}</span>
+                      <span className="text-[11px] text-[#86868B]">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+
               <div className="space-y-1.5 pt-1">
                 <label className="text-xs font-medium text-[#86868B] block">
                   Highlighted Trigger Keywords
