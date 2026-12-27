@@ -26,7 +26,7 @@ const FEATURES = [
   {
     icon: Palette,
     title: "Viral-ready styles",
-    body: "33 creator presets, 20 entrance animations, 5 exit transitions and built-in sound effects. Karaoke-style highlight of each word as it is spoken, keyword colours, outlines, shadows, backgrounds, all live-previewed.",
+    body: "34 creator presets, 20 entrance animations, 5 exit transitions and built-in sound effects. Karaoke-style highlight of each word as it is spoken, automatic keyword colours and emoji, outlines, shadows, backgrounds, all live-previewed.",
   },
   {
     icon: Languages,

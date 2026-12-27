@@ -12,6 +12,7 @@
 import type { CaptionItem, PresetStyle } from "../src/types";
 import { SFX_TYPES, encodeWav, synthesizeSfx, toBase64, type SfxType } from "./sfx";
 import { wordTimes } from "./karaoke";
+import { captionEmoji, hasTriggerWord, keywordIndexes } from "./keywords";
 
 /** SFX are embedded at 22.05 kHz: plenty for short effects, half the size. */
 const SFX_RATE = 22050;
@@ -102,14 +103,9 @@ export function applyTextCase(text: string, textCase: PresetStyle["textCase"]) {
   return text;
 }
 
+/** True when the caption has a word from the trigger list (used for keyword-only sound effects). */
 export function isHighlighted(text: string, triggerWords: string) {
-  if (!triggerWords) return false;
-  const lower = text.toLowerCase();
-  return triggerWords
-    .split(",")
-    .map((t) => t.trim().toLowerCase())
-    .filter(Boolean)
-    .some((t) => lower.includes(t));
+  return hasTriggerWord(text, triggerWords);
 }
 
 /** JSON is a valid ES3 literal except for U+2028/2029 line separators. */
@@ -149,6 +145,9 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
       s: Math.max(0, Math.round(c.start * 1000) / 1000),
       e: Math.round(c.end * 1000) / 1000,
       h: isHighlighted(c.text, style.highlightTriggerWords) ? 1 : 0,
+      // keyword words to colour, and the emoji shown above the caption
+      k: [...keywordIndexes(c.text, style)].sort((a, b) => a - b),
+      ...(style.autoEmoji && captionEmoji(c.text) ? { em: captionEmoji(c.text) } : {}),
       // karaoke: when each word starts, for the word highlight
       ...(karaoke ? { w: wordTimes(c).map((w) => Math.round(w.start * 1000) / 1000) } : {}),
     }));
@@ -335,7 +334,7 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
       doc.resetCharStyle();
       setFont(doc);
       doc.fontSize = fontPx;
-      doc.fillColor = c.h ? CFG.highlight : CFG.fill;
+      doc.fillColor = CFG.fill;
       doc.applyFill = true;
       if (CFG.stroke) {
         doc.applyStroke = true;
@@ -503,6 +502,22 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
           break;
       }
 
+      // Keywords: an animator colours just those words.
+      if (c.k && c.k.length) {
+        try {
+          var kwAnim = layer.property("ADBE Text Properties").property("ADBE Text Animators").addProperty("ADBE Text Animator");
+          kwAnim.name = "Keywords";
+          kwAnim.property("ADBE Text Animator Properties").addProperty("ADBE Text Fill Color").setValue(CFG.highlight);
+          for (var ki = 0; ki < c.k.length; ki++) {
+            var kwSel = kwAnim.property("ADBE Text Selectors").addProperty("ADBE Text Selector");
+            kwSel.property("ADBE Text Range Advanced").property("ADBE Text Range Units").setValue(2);
+            kwSel.property("ADBE Text Range Advanced").property("ADBE Text Range Type2").setValue(3);
+            kwSel.property("ADBE Text Index Start").setValue(c.k[ki]);
+            kwSel.property("ADBE Text Index End").setValue(c.k[ki] + 1);
+          }
+        } catch (kwErr) {}
+      }
+
       // Karaoke: an animator lights up one word at a time, stepping on
       // hold keyframes at the moment each word is spoken.
       if (CFG.karaoke && c.w && c.w.length) {
@@ -581,6 +596,33 @@ export function generateAfterEffectsScript(input: AEExportInput): string {
         btr.property("ADBE Anchor Point").setValue([0, 0]);
         btr.property("ADBE Position").setValue([0, 0]);
         btr.property("ADBE Opacity").expression = ref + ".transform.opacity";
+      }
+
+      // Auto emoji: its own text layer above the caption, parented so it
+      // follows the caption's animation, popping in.
+      if (c.em) {
+        var emo = comp.layers.addText(c.em);
+        emo.name = name + " \u00B7 emoji";
+        var eSrc = emo.property("ADBE Text Properties").property("ADBE Text Document");
+        var eDoc = eSrc.value;
+        eDoc.resetCharStyle();
+        eDoc.fontSize = fontPx * 1.25;
+        eDoc.applyStroke = false;
+        eDoc.justification = ParagraphJustification.CENTER_JUSTIFY;
+        eSrc.setValue(eDoc);
+        emo.inPoint = layer.inPoint;
+        emo.outPoint = layer.outPoint;
+        var er = emo.sourceRectAtTime(0, false);
+        var etr = emo.property("ADBE Transform Group");
+        etr.property("ADBE Anchor Point").setValue([er.left + er.width / 2, er.top + er.height / 2]);
+        emo.parent = layer;
+        var lr = layer.sourceRectAtTime(0, false);
+        etr.property("ADBE Position").setValue([lr.left + lr.width / 2, lr.top + lr.height / 2 - fontPx * 1.35]);
+        var es = etr.property("ADBE Scale");
+        es.setValueAtTime(c.s, [0, 0]);
+        es.setValueAtTime(c.s + 0.18, [112, 112]);
+        es.setValueAtTime(c.s + 0.28, [100, 100]);
+        ease(es);
       }
     }
 

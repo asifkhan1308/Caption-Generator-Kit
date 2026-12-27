@@ -6,6 +6,7 @@
  */
 import type { PresetStyle } from "../src/types";
 import { activeWordIndex, captionTokens } from "./karaoke";
+import { captionEmoji, keywordIndexes } from "./keywords";
 
 export interface DrawableCaption {
   text: string;
@@ -410,22 +411,11 @@ export function drawCaption(
     ctx.strokeText(textToRender, centerX, centerY);
   }
 
-  // Draw Fill (Text highlight overlay logic)
-  let shouldHighlight = false;
-  if (style.highlightTriggerWords) {
-    const triggers = style.highlightTriggerWords
-      .split(",")
-      .map((t) => t.trim().toLowerCase())
-      .filter(Boolean);
-    const lowerText = textToRender.toLowerCase();
-    shouldHighlight = triggers.some((trigger) => lowerText.includes(trigger));
-  }
-
-  if (shouldHighlight) {
-    ctx.fillStyle = style.highlightColor;
-  } else {
-    ctx.fillStyle = style.textColor;
-  }
+  // Draw Fill: the line in the text colour; keywords are repainted on top.
+  ctx.fillStyle = style.textColor;
+  const keywords = [...keywordIndexes(fullText, style)]
+    .map((i) => wordBoxAt(ctx, captionTokens(fullText), i, textToRender, centerX, alignment))
+    .filter((b): b is WordBox => !!b);
 
   // Glitch: offset red / cyan copies behind the main fill
   if (rgbSplitPx > 0.5) {
@@ -440,15 +430,88 @@ export function drawCaption(
   }
 
   ctx.fillText(textToRender, centerX, centerY);
-  if (karaoke && style.activeWordMode === "color") {
-    // repaint the spoken word over the line in the highlight colour
+  const repaint = (b: WordBox, color: string) => {
+    ctx.save();
     ctx.shadowColor = "transparent";
     ctx.textAlign = "left";
-    ctx.fillStyle = activeColor;
-    ctx.fillText(karaoke.word, karaoke.x, centerY);
-  }
+    ctx.fillStyle = color;
+    ctx.fillText(b.word, b.x, centerY);
+    ctx.restore();
+  };
+  for (const k of keywords) repaint(k, style.highlightColor);
+  // the spoken word wins over a keyword colour
+  if (karaoke && style.activeWordMode === "color") repaint(karaoke, activeColor);
   ctx.restore(); // Drop shadow save
+
+  if (style.autoEmoji) drawEmoji(ctx, fullText, elapsed, fontSizeInPx, centerX, centerY, alignment, textToRender);
   ctx.restore(); // Subtitle transform save
+}
+
+interface WordBox {
+  word: string;
+  x: number;
+  width: number;
+}
+
+/** Where word `idx` of the line sits as drawn; null if the typewriter hasn't shown it yet. */
+function wordBoxAt(
+  ctx: CanvasRenderingContext2D,
+  tokens: { word: string; index: number }[],
+  idx: number,
+  shown: string,
+  centerX: number,
+  alignment: CanvasTextAlign
+): WordBox | null {
+  const tok = tokens[idx];
+  if (!tok || tok.index + tok.word.length > shown.length) return null;
+  const lineWidth = ctx.measureText(shown).width;
+  const left = alignment === "left" ? centerX : alignment === "right" ? centerX - lineWidth : centerX - lineWidth / 2;
+  return {
+    word: tok.word,
+    x: left + ctx.measureText(shown.slice(0, tok.index)).width,
+    width: ctx.measureText(tok.word).width,
+  };
+}
+
+const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+
+/** A matching emoji above the line, popping in with a little overshoot. */
+function drawEmoji(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  elapsed: number,
+  fontSize: number,
+  centerX: number,
+  centerY: number,
+  alignment: CanvasTextAlign,
+  shown: string
+) {
+  const emoji = captionEmoji(text);
+  if (!emoji) return;
+  const t = Math.min(1, elapsed / 0.28);
+  // easeOutBack: 0 → 1.12 → 1
+  const c1 = 1.9;
+  const pop = t >= 1 ? 1 : 1 + (c1 + 1) * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  if (pop <= 0.01) return;
+  const size = fontSize * 1.25;
+  const lineWidth = ctx.measureText(shown).width;
+  const x = alignment === "left" ? centerX + lineWidth / 2 : alignment === "right" ? centerX - lineWidth / 2 : centerX;
+  const y = centerY - fontSize * 1.35;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(pop, pop);
+  ctx.shadowColor = "transparent";
+  ctx.font = `${size}px ${EMOJI_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  try {
+    (ctx as any).letterSpacing = "0px";
+  } catch {
+    // ignore
+  }
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillText(emoji, 0, 0);
+  ctx.restore();
 }
 
 /**
@@ -464,21 +527,13 @@ function activeWordBox(
   shown: string,
   centerX: number,
   alignment: CanvasTextAlign
-): { word: string; x: number; width: number } | null {
+): WordBox | null {
   if (!style.activeWordMode || style.activeWordMode === "off") return null;
   // tokens of the cased text line up with the caption's words
   const tokens = captionTokens(fullText);
   if (!tokens.length) return null;
   const idx = activeWordIndex({ ...caption, text: fullText }, time);
-  const tok = tokens[idx];
-  if (!tok || tok.index + tok.word.length > shown.length) return null;
-  const lineWidth = ctx.measureText(shown).width;
-  const left = alignment === "left" ? centerX : alignment === "right" ? centerX - lineWidth : centerX - lineWidth / 2;
-  return {
-    word: tok.word,
-    x: left + ctx.measureText(shown.slice(0, tok.index)).width,
-    width: ctx.measureText(tok.word).width,
-  };
+  return wordBoxAt(ctx, tokens, idx, shown, centerX, alignment);
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

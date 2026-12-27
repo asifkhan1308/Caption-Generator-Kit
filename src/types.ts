@@ -70,6 +70,10 @@ export interface PresetStyle {
    */
   activeWordMode?: ActiveWordMode;
   activeWordColor?: string; // default: highlightColor
+  /** colour the punchiest word of each caption (numbers, strong words) */
+  autoKeywords?: boolean;
+  /** show a matching emoji above captions that have one (💰 for money…) */
+  autoEmoji?: boolean;
   backgroundPaddingX: number; // horizontal padding as factor of font size
   backgroundPaddingY: number; // vertical padding as factor of font size
   textAlignment: "left" | "center" | "right";

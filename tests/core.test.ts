@@ -372,3 +372,27 @@ test("After Effects steps a word highlight through each caption on hold keyframe
   }));
   assert.equal(Object.keys(off.layers[0].props["ADBE Text Properties"].props["ADBE Text Animators"]?.props || {}).length, 0);
 });
+
+test("After Effects colours keyword words with an animator and adds an emoji layer", () => {
+  const { layers, alerts } = runInMockAE(generateAfterEffectsScript({
+    captions: [{ id: "1", text: "I made 5000 dollars", start: 0, end: 2 }, { id: "2", text: "and so it is", start: 2, end: 3 }],
+    style: { ...DEFAULT_PRESETS[0], animationType: "none", highlightTriggerWords: "", highlightColor: "#FFE600", autoKeywords: true, autoEmoji: true },
+    width: 1080, height: 1920, fps: 30, duration: 3,
+  }));
+  assert.match(alerts[0], /imported 2 caption/);
+  const textOf = (l: any) => l.props["ADBE Text Properties"]?.props["ADBE Text Document"]?.value?.text;
+  const textLayers = layers.filter((l) => textOf(l) !== undefined);
+  const caption = textLayers.find((l) => String(textOf(l)).toLowerCase() === "i made 5000 dollars")!;
+  const doc = caption.props["ADBE Text Properties"].props["ADBE Text Document"].value;
+  assert.notDeepEqual(plain(doc.fillColor), [1, 230 / 255, 0]); // the line stays the text colour
+  const anim: any = Object.values(caption.props["ADBE Text Properties"].props["ADBE Text Animators"].props)[0];
+  assert.equal(anim.name, "Keywords");
+  const sel: any = Object.values(anim.props["ADBE Text Selectors"].props)[0];
+  assert.equal(sel.props["ADBE Text Index Start"].value, 2);
+  assert.equal(sel.props["ADBE Text Index End"].value, 3);
+
+  const emoji = textLayers.filter((l) => textOf(l) === "💰");
+  assert.equal(emoji.length, 1); // only the money caption gets one
+  assert.equal(emoji[0].parent, caption);
+  assert.deepEqual(plain(emoji[0].props["ADBE Transform Group"].props["ADBE Scale"].keys.at(-1)), [0.28, [100, 100]]);
+});

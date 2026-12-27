@@ -599,6 +599,8 @@ function currentStyle(): PresetStyle {
     yOffset: Number(($("y-offset") as HTMLInputElement).value),
     activeWordMode: ($("active-word") as HTMLSelectElement).value as PresetStyle["activeWordMode"],
     activeWordColor: ($("active-color") as HTMLInputElement).value,
+    autoKeywords: ($("auto-keywords") as HTMLInputElement).checked,
+    autoEmoji: ($("auto-emoji") as HTMLInputElement).checked,
     ...(textCase ? { textCase: textCase as PresetStyle["textCase"] } : {}),
   };
 }
@@ -920,6 +922,8 @@ function init() {
     fillSelect("active-word", ACTIVE_WORD_OPTIONS.map((o) => [o.value, o.label]), p.activeWordMode || "off");
     const color = p.activeWordColor || p.highlightColor;
     ($("active-color") as HTMLInputElement).value = /^#[0-9a-f]{6}$/i.test(color) ? color : "#FFE600";
+    ($("auto-keywords") as HTMLInputElement).checked = !!p.autoKeywords;
+    ($("auto-emoji") as HTMLInputElement).checked = !!p.autoEmoji;
   };
   applyPresetDefaults();
   $("preset").addEventListener("change", applyPresetDefaults);
