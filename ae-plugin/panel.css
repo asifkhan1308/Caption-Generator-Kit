@@ -31,7 +31,8 @@ button:disabled { opacity: .45; cursor: default; }
 .hint.ok { color: var(--ok); }
 .row { display: flex; gap: 8px; align-items: center; }
 .between { justify-content: space-between; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+/* minmax(0, …): long option names must not push a select out of its card */
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; background: #1b1b1b; border-radius: 6px; padding: 2px; margin-bottom: 8px; }
 .seg label { margin: 0; flex-direction: row; justify-content: center; }
 .seg input { display: none; }
@@ -54,7 +55,6 @@ footer { margin-top: 4px; text-align: center; }
 .support-links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; user-select: text; }
 .host { color: var(--muted); font-size: 10px; margin-left: 4px; }
-.seg3 { grid-template-columns: 1fr 1fr 1fr; }
 .small-actions { margin-top: 6px; }
 .small-actions .link { font-size: 11px; }
 textarea { background: #1b1b1b; color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 5px 6px; font: 11px ui-monospace, Menlo, Consolas, monospace; resize: vertical; }

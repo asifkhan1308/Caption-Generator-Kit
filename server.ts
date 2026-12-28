@@ -1,6 +1,5 @@
 import express from "express";
 import path from "path";
-import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import crypto from "crypto";
 import {
@@ -85,43 +84,16 @@ app.post("/api/billing/webhook", express.raw({ type: "application/json", limit: 
 app.use(express.json({ limit: "60mb" }));
 app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
-function cloudTranscriptionEnabled() {
-  const k = process.env.GEMINI_API_KEY;
-  return Boolean(k && !k.startsWith("MY_"));
-}
-
-// Shared Gemini Client Helper (Lazy Initialized to prevent startup crashes)
-let aiClient: GoogleGenAI | null = null;
-
-function getGeminiClient(): GoogleGenAI {
-  if (aiClient) return aiClient;
-
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not set. Add it to your .env file (see .env.example).");
-  }
-
-  aiClient = new GoogleGenAI({ apiKey });
-
-  return aiClient;
-}
-
-// API Route for Audio Transcription using Gemini 3.5 Flash
+// Server-side transcription with Whisper (used by the plugin's server engine)
 app.post("/api/transcribe", async (req, res) => {
   let refund: (() => void) | null = null;
   try {
-    const { audio, mimeType, promptContext, targetLanguage } = req.body;
-    // "gemini" (cloud, default) or "whisper" (runs on this server; used by the AE plugin)
-    const engine = req.body.engine === "whisper" ? "whisper" : "gemini";
-
-    if (engine === "whisper" && !serverWhisperEnabled()) {
-      return res.status(503).json({ error: "Server-side Whisper is disabled on this server.", code: "whisper_unavailable" });
+    const { audio, mimeType } = req.body;
+    if (req.body.engine && req.body.engine !== "whisper") {
+      return res.status(400).json({ error: "Unknown speech engine. This server only runs Whisper.", code: "unknown_engine" });
     }
-    if (engine === "gemini" && !cloudTranscriptionEnabled()) {
-      return res.status(503).json({
-        error: "Cloud transcription isn't configured on this server. Use the on-device engine instead.",
-        code: "cloud_unavailable",
-      });
+    if (!serverWhisperEnabled()) {
+      return res.status(503).json({ error: "Server-side Whisper is disabled on this server.", code: "whisper_unavailable" });
     }
     if (!audio || typeof audio !== "string") {
       return res.status(400).json({ error: "No audio data provided." });
@@ -146,189 +118,23 @@ app.post("/api/transcribe", async (req, res) => {
     }
 
     const entitlement = resolveEntitlement(req);
-    const wantsTranslation =
-      engine === "whisper"
-        ? req.body.translate === true
-        : Boolean(targetLanguage) &&
-          targetLanguage !== "original" &&
-          targetLanguage !== "Original Spoken Language";
+    // Whisper can only translate into English.
+    const wantsTranslation = req.body.translate === true;
     assertCanTranscribe(entitlement, audioSeconds, { translating: wantsTranslation });
     refund = reserveTranscription(entitlement, audioSeconds);
 
-    if (engine === "whisper") {
-      const model = ["tiny", "base", "small"].includes(req.body.whisperModel) ? req.body.whisperModel : "base";
-      const maxWords = Math.min(4, Math.max(1, Number(req.body.maxWords) || 2));
-      const language = typeof req.body.language === "string" ? req.body.language.slice(0, 8) : "auto";
-      const result = await transcribeOnServer(wavToFloat32(Buffer.from(audio, "base64")), {
-        model,
-        language: engineLanguage(language),
-        translate: wantsTranslation,
-        maxWords,
-      });
-      refund = null;
-      const captions = wantsTranslation ? result.captions : applySpokenScript(language, result.captions);
-      return res.json({ transcript: captions, language: result.language, usage: usageSummary(entitlement) });
-    }
-
-    // Free plan uses the default phrasing; custom instructions are a Pro perk.
-    const effectivePrompt = entitlement.plan.customPrompt
-      ? String(promptContext || "").slice(0, 1000)
-      : "";
-
-    const ai = getGeminiClient();
-
-    const audioPart = {
-      inlineData: {
-        mimeType: resolvedMimeType,
-        data: audio,
-      },
-    };
-
-    const isTranslation =
-      targetLanguage &&
-      targetLanguage !== "original" &&
-      targetLanguage !== "Original Spoken Language";
-
-    const languageDirective = isTranslation
-      ? `
-*** AUDIO TRANSLATION REQUIRED ***
-TARGET LANGUAGE: "${targetLanguage}"
-You MUST translate all spoken speech in the audio into ${targetLanguage}.
-- Every word or phrase in the resulting "text" attribute MUST be translated into ${targetLanguage}.
-- Do NOT output the source language text; output only the translated text in ${targetLanguage}.
-- Keep the translation conversational, punchy, and suited for high-retention short-form video captions (Reels/TikTok/Shorts).
-- Ensure the start and end timestamps correspond accurately to the audio duration when the original thought was spoken.
-`
-      : `
-*** ORIGINAL AUDIO TRANSCRIPTION ***
-- Transcribe the spoken text in the exact language spoken.
-- Multilingual audio (e.g. English, Hindi, Hinglish, Spanish) should be accurately transcribed as spoken.
-`;
-
-    const promptText = `
-You are an advanced, high-precision audio transcription and translation model specializing in auto-caption generation for social media (Shorts, Reels, TikToks).
-Transcribe ${isTranslation ? `and TRANSLATE the provided audio into ${targetLanguage}` : "the provided audio"} into highly accurate word-level or short phrase-level timestamps.
-
-${languageDirective}
-
-Guidelines:
-1. ${
-      isTranslation
-        ? `TRANSLATION: Translate the speech into ${targetLanguage}. The transcribed 'text' values MUST be in ${targetLanguage}.`
-        : `Transcribe the spoken text exactly as heard in its original spoken language.`
-    }
-2. Support multilingual nuances, slang, and cultural context naturally while preserving emotional tone and energy.
-3. Do NOT insert emojis unless the user explicitly asks for emojis in the additional user request details. Keep the caption text clean and professional.
-4. Split the subtitles into single words or very short phrases (1-2 words per element max, occasionally 3 words if needed for natural grammar in ${isTranslation ? targetLanguage : "the spoken language"}) to create dynamic, punchy subtitle timings (suitable for fast-paced vertical video editing).
-5. For each element, specify precise 'start' and 'end' timestamps in seconds (as floats, e.g., 1.45).
-6. Ensure that the 'start' and 'end' timings represent when each word/phrase is articulated in the audio stream.
-
-You MUST return a JSON array of caption objects matching this schema:
-[
-  {
-    "text": "${isTranslation ? "hola" : "welcome"}",
-    "start": 0.0,
-    "end": 0.45
-  },
-  {
-    "text": "${isTranslation ? "increíble" : "editing"}",
-    "start": 0.45,
-    "end": 0.95
-  }
-]
-
-Additional user request details: ${effectivePrompt || "No additional context."}
-`;
-
-    // High resiliency: retry transient Gemini API errors (e.g., 503 high demand or 429 rate limit)
-    // Also alternates between gemini-3.5-flash and gemini-3.8-flash on temporary demand spikes
-    const candidateModels = (process.env.GEMINI_MODELS || "gemini-3.5-flash,gemini-3.8-flash")
-      .split(",")
-      .map((m) => m.trim())
-      .filter(Boolean);
-    let response;
-    let attempt = 0;
-    const maxRetries = 3;
-    const baseDelayMs = 1500;
-
-    while (true) {
-      attempt++;
-      const currentModel = candidateModels[(attempt - 1) % candidateModels.length];
-      try {
-        response = await ai.models.generateContent({
-          model: currentModel,
-          contents: [
-            audioPart,
-            { text: promptText }
-          ],
-          config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  text: {
-                    type: Type.STRING,
-                    description: "The word or short 1-2 word phrase transcribed.",
-                  },
-                  start: {
-                    type: Type.NUMBER,
-                    description: "Start timestamp in seconds.",
-                  },
-                  end: {
-                    type: Type.NUMBER,
-                    description: "End timestamp in seconds.",
-                  },
-                },
-                required: ["text", "start", "end"],
-              },
-            },
-            temperature: 0.2, // Lower temperature for more accurate and aligned timestamps
-          },
-        });
-        break; // Success, break retry loop!
-      } catch (err: any) {
-        const errMsg = String(err.message || err);
-        const isTransient = 
-          err.status === "UNAVAILABLE" || 
-          err.status === 503 ||
-          err.status === 429 ||
-          errMsg.includes("503") ||
-          errMsg.includes("UNAVAILABLE") ||
-          errMsg.includes("429") ||
-          errMsg.includes("RESOURCE_EXHAUSTED") ||
-          errMsg.includes("high demand") ||
-          errMsg.includes("temporary");
-
-        if (isTransient && attempt < maxRetries) {
-          const delay = baseDelayMs * Math.pow(2, attempt - 1);
-          console.warn(`Gemini API error on ${currentModel} (attempt ${attempt}/${maxRetries}): ${errMsg}. Retrying with next model in ${delay}ms...`);
-          await new Promise((resolve) => setTimeout(resolve, delay));
-          continue;
-        }
-        throw err; // Permanent error or out of retries
-      }
-    }
-
-    const responseText = response.text;
-    if (!responseText) {
-      throw new Error("Empty response from Gemini transcription service.");
-    }
-
-    // Parse and respond with the JSON transcript
-    const parsed = JSON.parse(responseText.trim());
-    const transcript = (Array.isArray(parsed) ? parsed : [])
-      .filter((c: any) => c && typeof c.text === "string")
-      .map((c: any) => ({
-        text: c.text,
-        start: Math.max(0, Number(c.start) || 0),
-        end: Math.max(0, Number(c.end) || 0),
-      }));
-
-    refund = null; // success: keep the reservation
-    res.json({ transcript, usage: usageSummary(entitlement) });
-
+    const model = ["tiny", "base", "small"].includes(req.body.whisperModel) ? req.body.whisperModel : "base";
+    const maxWords = Math.min(4, Math.max(1, Number(req.body.maxWords) || 2));
+    const language = typeof req.body.language === "string" ? req.body.language.slice(0, 8) : "auto";
+    const result = await transcribeOnServer(wavToFloat32(Buffer.from(audio, "base64")), {
+      model,
+      language: engineLanguage(language),
+      translate: wantsTranslation,
+      maxWords,
+    });
+    refund = null;
+    const captions = wantsTranslation ? result.captions : applySpokenScript(language, result.captions);
+    res.json({ transcript: captions, language: result.language, usage: usageSummary(entitlement) });
   } catch (error: any) {
     refund?.();
     if (error instanceof QuotaError) {
@@ -397,7 +203,6 @@ app.get("/api/config", (_req, res) => {
     ads: adsConfig(),
     support: supportConfig([path.join(process.cwd(), "public"), path.join(process.cwd(), "dist")]),
     checkoutEnabled: stripeEnabled(),
-    cloudTranscription: cloudTranscriptionEnabled(),
     serverWhisper: serverWhisperEnabled(),
   });
 });

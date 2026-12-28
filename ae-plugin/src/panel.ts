@@ -10,7 +10,6 @@
 import { DEFAULT_PRESETS } from "../../src/constants/presets";
 import { ANIMATION_OPTIONS, EXIT_OPTIONS } from "../../src/constants/motion";
 import { SFX_OPTIONS, encodeWav, synthesizeSfx, sfxFires } from "../../shared/sfx";
-import { TARGET_LANGUAGES } from "../../src/constants/languages";
 import { applySpokenScript, engineLanguage, SPOKEN_LANGUAGES, wrongScriptHint } from "../../src/lib/spokenLanguages";
 import { groupWords, segmentsToWords } from "../../src/lib/captionGrouping";
 import { fixCaptions, type FixOptions } from "../../shared/captionFixer";
@@ -222,7 +221,6 @@ function renderSupport(cfg: any) {
 
 async function refreshServer() {
   const badge = $("plan-badge");
-  const gem = document.querySelector<HTMLInputElement>("input[name=engine][value=gemini]")!;
   const wsp = document.querySelector<HTMLInputElement>("input[name=engine][value=whisper]")!;
   try {
     config = await api("/api/config");
@@ -230,21 +228,18 @@ async function refreshServer() {
     badge.textContent = "Server connected";
     badge.className = "badge pro";
     setStatus("account-msg", me?.licenseError || `Connected to ${serverUrl()}.`, me?.licenseError ? "error" : "ok");
-    gem.disabled = !config.cloudTranscription;
     wsp.disabled = config.serverWhisper === false;
-    $("gemini-off").hidden = !!config.cloudTranscription;
     $("whisper-off").hidden = config.serverWhisper !== false;
     renderSupport(config);
   } catch (e: any) {
     config = null;
     badge.textContent = "Offline mode";
     badge.className = "badge";
-    gem.disabled = true;
     wsp.disabled = true;
-    setStatus("account-msg", `No server (${e.message}). Everything except Gemini works without one.`);
+    setStatus("account-msg", `No server (${e.message}). Everything works without one.`);
     renderSupport(null);
   }
-  if ((gem.checked && gem.disabled) || (wsp.checked && wsp.disabled)) {
+  if (wsp.checked && wsp.disabled) {
     document.querySelector<HTMLInputElement>("input[name=engine][value=offline]")!.checked = true;
   }
   syncEngine();
@@ -386,14 +381,13 @@ async function checkForUpdate() {
 
 // ---------- Transcription ----------
 
-function engine(): "offline" | "whisper" | "gemini" {
-  return (document.querySelector<HTMLInputElement>("input[name=engine]:checked")?.value as any) || "offline";
+function engine(): "offline" | "whisper" {
+  const v = document.querySelector<HTMLInputElement>("input[name=engine]:checked")?.value;
+  return v === "whisper" ? "whisper" : "offline";
 }
 
 function syncEngine() {
   const e = engine();
-  $("whisper-opts").hidden = e === "gemini";
-  $("gemini-opts").hidden = e !== "gemini";
   $("offline-hint").hidden = e !== "offline";
   store.set("engine", e);
   labelModels();
@@ -505,18 +499,9 @@ async function transcribe() {
       detected = res.language;
       labelModels();
     } else {
-      setStatus("status", e === "whisper" ? "Transcribing on the server…" : "Transcribing with Gemini…");
+      setStatus("status", "Transcribing on the server…");
       const audio = toBase64(encodeWav16(pcm, RATE));
-      const body =
-        e === "whisper"
-          ? { engine: "whisper", audio, mimeType: "audio/wav", whisperModel: ($("whisper-model") as HTMLSelectElement).value, language, translate, maxWords }
-          : {
-              engine: "gemini",
-              audio,
-              mimeType: "audio/wav",
-              targetLanguage: ($("target-language") as HTMLSelectElement).value,
-              promptContext: `Split into captions of at most ${maxWords} words.`,
-            };
+      const body = { engine: "whisper", audio, mimeType: "audio/wav", whisperModel: ($("whisper-model") as HTMLSelectElement).value, language, translate, maxWords };
       const res = await api<{ transcript: Caption[]; language?: string }>("/api/transcribe", {
         method: "POST",
         headers: headers(true),
@@ -907,11 +892,6 @@ function init() {
   }
 
   fillSelect("spoken-language", SPOKEN_LANGUAGES.map((l) => [l.code, l.name]), store.get("spokenLanguage", "auto"));
-  fillSelect(
-    "target-language",
-    TARGET_LANGUAGES.map((l) => [l.code, l.code === "original" ? "Original (as spoken)" : l.name]),
-    store.get("targetLanguage", "original")
-  );
   fillSelect("preset", DEFAULT_PRESETS.map((p) => [p.id, p.name]), store.get("preset", DEFAULT_PRESETS[0].id));
   const applyPresetDefaults = () => {
     const p = DEFAULT_PRESETS.find((x) => x.id === ($("preset") as HTMLSelectElement).value) || DEFAULT_PRESETS[0];
@@ -949,7 +929,6 @@ function init() {
 
   for (const [id, key] of [
     ["spoken-language", "spokenLanguage"],
-    ["target-language", "targetLanguage"],
     ["preset", "preset"],
     ["whisper-model", "whisperModel"],
     ["max-words", "maxWords"],

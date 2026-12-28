@@ -3,7 +3,7 @@ import { CaptionItem, PresetStyle, VideoMetadata } from "./types";
 import { DEFAULT_PRESETS } from "./constants/presets";
 import { fixCaptions } from "../shared/captionFixer";
 import { toSrt, toVtt } from "../shared/subtitles";
-import { decodeTo16kMono, extractWavAudio } from "./utils/audioExtractor";
+import { decodeTo16kMono } from "./utils/audioExtractor";
 import {
   cachedModels,
   LOCAL_MODELS,
@@ -34,9 +34,7 @@ import {
   Sparkles,
   Heart,
   Cpu,
-  Cloud,
 } from "lucide-react";
-import { TARGET_LANGUAGES } from "./constants/languages";
 import { attachMedia, resumeAudio } from "./lib/audioEngine";
 
 // Bundled with the app (public/demo.mp4) so the first screen never depends on a third-party CDN.
@@ -87,17 +85,11 @@ export default function App() {
   const [transcribeStage, setTranscribeStage] = useState("");
   const [transcribeProgress, setTranscribeProgress] = useState(0);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [customPrompt, setCustomPrompt] = useState(
-    "Transcribe with Hinglish support, short punchy captions (1-2 words per segment), and clean punctuation without emojis."
-  );
-  const [targetLanguage, setTargetLanguage] = useState<string>("original");
-  const cachedAudioBase64Ref = useRef<string | null>(null);
+  // Whisper keeps the spoken language, or translates it into English.
+  const [translateToEnglish, setTranslateToEnglish] = useState(false);
   const cachedPcmRef = useRef<{ pcm: Float32Array; duration: number } | null>(null);
 
-  // Speech engine: on-device Whisper (no API key) or cloud Gemini (if configured)
-  const [enginePref, setEnginePref] = useState<"local" | "cloud">(
-    () => (localStorage.getItem("csp.engine") as "local" | "cloud") || "local"
-  );
+  // Speech engine: Whisper, on this device (no API key)
   const [localModel, setLocalModel] = useState<WhisperModelSize>(
     () => (localStorage.getItem("csp.localModel") as WhisperModelSize) || recommendedModel()
   );
@@ -119,12 +111,6 @@ export default function App() {
   const [supportOpen, setSupportOpen] = useState(false);
   const [thanksOpen, setThanksOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
-  const engine: "local" | "cloud" = enginePref === "cloud" && appConfig?.cloudTranscription ? "cloud" : "local";
-  const chooseEngine = (e: "local" | "cloud") => {
-    setEnginePref(e);
-    localStorage.setItem("csp.engine", e);
-    if (e === "local" && targetLanguage !== "original" && targetLanguage !== "English") setTargetLanguage("original");
-  };
   const [spokenLanguage, setSpokenLanguage] = useState<string>(
     () => localStorage.getItem("csp.spokenLanguage") || "auto"
   );
@@ -160,7 +146,6 @@ export default function App() {
       setApiError("Unsupported file format. Please select an MP4, MOV, WebM, or audio file.");
       return;
     }
-    cachedAudioBase64Ref.current = null;
     cachedPcmRef.current = null;
     setVideoFile(file);
     setVideoUrl(null);
@@ -169,7 +154,7 @@ export default function App() {
     setApiError(null);
     setIsPlaying(false);
 
-    triggerTranscription(file, targetLanguage);
+    triggerTranscription(file);
   };
 
   const exportSRT = () => triggerDownload(toSrt(captions), "captions.srt", "text/srt");
@@ -344,11 +329,7 @@ export default function App() {
     }
   };
 
-  const triggerTranscription = async (file?: File | null, explicitTargetLang?: string) => {
-    const langToUse = explicitTargetLang !== undefined ? explicitTargetLang : targetLanguage;
-    const isTranslating =
-      langToUse && langToUse !== "original" && langToUse !== "Original Spoken Language";
-
+  const triggerTranscription = async (file?: File | null) => {
     setIsTranscribing(true);
     setApiError(null);
     setTranscribeProgress(0);
@@ -380,95 +361,48 @@ export default function App() {
         }
       };
 
-      let transcript: { text: string; start: number; end: number }[];
-
-      if (engine === "local") {
-        if (isTranslating && langToUse !== "English") {
-          throw new Error("The on-device engine can translate into English only. Choose English or Original.");
-        }
-        if (file || !cachedPcmRef.current) {
-          const src = await resolveSource();
-          const { pcm, duration } = await decodeTo16kMono(src, (stage, prog) => {
-            setTranscribeStage(stage);
-            setTranscribeProgress(Math.min(20, prog / 4));
-          });
-          cachedPcmRef.current = { pcm, duration };
-        }
-        const { pcm, duration } = cachedPcmRef.current!;
-
-        // Plan limits still apply to on-device transcription.
-        const claimRes = await fetch("/api/transcribe/claim", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...authHeaders() },
-          body: JSON.stringify({ seconds: duration, translating: isTranslating }),
+      if (file || !cachedPcmRef.current) {
+        const src = await resolveSource();
+        const { pcm, duration } = await decodeTo16kMono(src, (stage, prog) => {
+          setTranscribeStage(stage);
+          setTranscribeProgress(Math.min(20, prog / 4));
         });
-        const claimData = await claimRes.json().catch(() => ({}));
-        if (!claimRes.ok) {
-          handleQuotaError(claimData);
-          throw new Error(claimData.error || "Could not start transcription.");
-        }
-        claimId = claimData.claimId;
-
-        const local = await transcribeLocally(pcm, {
-          model: localModel,
-          translateToEnglish: isTranslating,
-          language: engineLanguage(spokenLanguage),
-          onProgress: (stage, prog) => {
-            setTranscribeStage(stage);
-            // 20–95%: model download, then inference
-            setTranscribeProgress(prog >= 100 ? 95 : 20 + Math.round(prog * 0.7));
-          },
-        });
-        transcript = applySpokenScript(spokenLanguage, local.captions);
-        cachedModels().then(setDownloadedModels);
-        setDetectedLanguage(spokenLanguage === "auto" ? local.language : null);
-        if (transcript.length === 0) {
-          throw new Error("No speech was detected in this clip.");
-        }
-        const scriptHint = wrongScriptHint(local.language, transcript.map((c) => c.text).join(" "));
-        if (scriptHint) setApiError(scriptHint);
-        claimId = null; // success: keep the usage
-      } else {
-        let base64Audio = cachedAudioBase64Ref.current;
-        if (file || !base64Audio) {
-          const src = await resolveSource();
-          const { base64 } = await extractWavAudio(src, (stage, prog) => {
-            setTranscribeStage(stage);
-            setTranscribeProgress(Math.min(75, prog));
-          });
-          cachedAudioBase64Ref.current = base64;
-          base64Audio = base64;
-        }
-
-        const stageMsg = isTranslating
-          ? `Translating dialogue into ${langToUse}...`
-          : "Transcribing speech and aligning word timestamps...";
-        setTranscribeStage(stageMsg);
-        setTranscribeProgress(80);
-
-        const response = await fetch("/api/transcribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...authHeaders() },
-          body: JSON.stringify({
-            audio: base64Audio,
-            mimeType: "audio/wav",
-            promptContext: customPrompt,
-            targetLanguage: langToUse,
-          }),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          handleQuotaError(errorData);
-          throw new Error(errorData.error || "Failed to transcribe audio.");
-        }
-
-        const data = await response.json();
-        transcript = isTranslating ? data.transcript : applySpokenScript(spokenLanguage, data.transcript);
-        if (!transcript || !Array.isArray(transcript)) {
-          throw new Error("Invalid transcription format returned by the server.");
-        }
+        cachedPcmRef.current = { pcm, duration };
       }
+      const { pcm, duration } = cachedPcmRef.current!;
+
+      // Plan limits still apply to on-device transcription.
+      const claimRes = await fetch("/api/transcribe/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ seconds: duration, translating: translateToEnglish }),
+      });
+      const claimData = await claimRes.json().catch(() => ({}));
+      if (!claimRes.ok) {
+        handleQuotaError(claimData);
+        throw new Error(claimData.error || "Could not start transcription.");
+      }
+      claimId = claimData.claimId;
+
+      const local = await transcribeLocally(pcm, {
+        model: localModel,
+        translateToEnglish,
+        language: engineLanguage(spokenLanguage),
+        onProgress: (stage, prog) => {
+          setTranscribeStage(stage);
+          // 20–95%: model download, then inference
+          setTranscribeProgress(prog >= 100 ? 95 : 20 + Math.round(prog * 0.7));
+        },
+      });
+      const transcript = applySpokenScript(spokenLanguage, local.captions);
+      cachedModels().then(setDownloadedModels);
+      setDetectedLanguage(spokenLanguage === "auto" ? local.language : null);
+      if (transcript.length === 0) {
+        throw new Error("No speech was detected in this clip.");
+      }
+      const scriptHint = wrongScriptHint(local.language, transcript.map((c) => c.text).join(" "));
+      if (scriptHint) setApiError(scriptHint);
+      claimId = null; // success: keep the usage
 
       const formattedCaptions: CaptionItem[] = transcript.map((item: any, idx: number) => ({
         id: `cap_${idx}_${Date.now()}`,
@@ -491,9 +425,7 @@ export default function App() {
       setCaptions(fixCaptions(formattedCaptions, doctorOpts).captions);
       setTranscribeProgress(100);
       setTranscribeStage(
-        isTranslating
-          ? `Translated into ${langToUse} successfully.`
-          : "Transcription complete."
+        translateToEnglish ? "Translated into English." : "Transcription complete."
       );
 
       handleSeek(0);
@@ -696,190 +628,114 @@ export default function App() {
                   Speech Recognition & Translation
                 </h2>
                 <p className="text-xs text-[#86868B] mt-0.5">
-                  Configure target language translation and phrasing instructions
+                  Free and private: Whisper runs on this device, no account or API key
                 </p>
               </div>
-              {targetLanguage !== "original" && (
-                <span className="text-xs font-medium text-[#0A84FF]">
-                  Translating to {targetLanguage}
-                </span>
+              {translateToEnglish && (
+                <span className="text-xs font-medium text-[#0A84FF]">Translating to English</span>
               )}
             </div>
 
-            {/* Speech engine picker */}
-            <div className="flex flex-col gap-2">
-              {appConfig && (
-                <div className="grid grid-cols-2 gap-1 p-1 bg-[#2C2C2E]/60 rounded-xl border border-white/[0.06]">
-                  {(
-                    [
-                      { id: "local", label: "Whisper", sub: "On-device · free · private", icon: Cpu },
-                      {
-                        id: "cloud",
-                        label: "Gemini",
-                        sub: appConfig.cloudTranscription ? "Cloud · best for Hinglish" : "Not enabled",
-                        icon: Cloud,
-                      },
-                    ] as const
-                  ).map(({ id, label, sub, icon: Icon }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => chooseEngine(id)}
-                      disabled={isTranscribing || isExporting || (id === "cloud" && !appConfig.cloudTranscription)}
-                      title={
-                        id === "cloud" && !appConfig.cloudTranscription
-                          ? "The site owner hasn't added a Gemini API key, so only on-device Whisper is available."
-                          : undefined
-                      }
-                      className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium transition cursor-pointer disabled:opacity-50 ${
-                        engine === id ? "bg-[#3A3A3C] text-[#F5F5F7]" : "text-[#86868B] hover:text-[#F5F5F7]"
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      {label}
-                      <span className="text-[10px] text-[#86868B] font-normal">{sub}</span>
-                    </button>
+            {/* Speech engine: Whisper on this device */}
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-[#86868B] flex items-center gap-1.5">
+                  <Cpu className="w-3.5 h-3.5" /> On-device model
+                </label>
+                <span className="text-[11px] text-[#86868B]">Runs in your browser · no upload</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {LOCAL_MODELS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => chooseLocalModel(m.id)}
+                    disabled={isTranscribing || isExporting}
+                    title={m.note}
+                    className={`flex flex-col items-start px-3 py-2 rounded-xl border text-left transition cursor-pointer disabled:opacity-50 ${
+                      localModel === m.id
+                        ? "border-[#0A84FF] bg-[#0A84FF]/10"
+                        : "border-white/[0.08] bg-[#2C2C2E] hover:border-white/20"
+                    }`}
+                  >
+                    <span className="text-xs font-medium text-[#F5F5F7]">{m.label}</span>
+                    <span className="text-[10px] text-[#86868B]">
+                      {downloadedModels.has(m.id) ? (
+                        <span className="text-[#30D158]">✓ Downloaded</span>
+                      ) : (
+                        m.size
+                      )}{" "}
+                      · {m.id === bestModel ? "Best for this device" : m.note}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <label htmlFor="spoken-language" className="text-xs font-medium text-[#86868B] whitespace-nowrap">
+                  Spoken language
+                </label>
+                <select
+                  id="spoken-language"
+                  value={spokenLanguage}
+                  onChange={(e) => chooseSpokenLanguage(e.target.value)}
+                  disabled={isTranscribing || isExporting}
+                  className="flex-1 bg-[#2C2C2E] border border-white/[0.08] text-[#F5F5F7] text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#0A84FF] cursor-pointer disabled:opacity-50"
+                >
+                  {SPOKEN_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code} className="bg-[#1C1C1E]">
+                      {l.name}
+                    </option>
                   ))}
-                </div>
-              )}
-              {engine === "local" && (
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-[#86868B] flex items-center gap-1.5">
-                      <Cpu className="w-3.5 h-3.5" /> On-device model
-                    </label>
-                    <span className="text-[11px] text-[#86868B]">Runs in your browser · no upload</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {LOCAL_MODELS.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => chooseLocalModel(m.id)}
-                        disabled={isTranscribing || isExporting}
-                        title={m.note}
-                        className={`flex flex-col items-start px-3 py-2 rounded-xl border text-left transition cursor-pointer disabled:opacity-50 ${
-                          localModel === m.id
-                            ? "border-[#0A84FF] bg-[#0A84FF]/10"
-                            : "border-white/[0.08] bg-[#2C2C2E] hover:border-white/20"
-                        }`}
-                      >
-                        <span className="text-xs font-medium text-[#F5F5F7]">{m.label}</span>
-                        <span className="text-[10px] text-[#86868B]">
-                          {downloadedModels.has(m.id) ? (
-                            <span className="text-[#30D158]">✓ Downloaded</span>
-                          ) : (
-                            m.size
-                          )}{" "}
-                          · {m.id === bestModel ? "Best for this device" : m.note}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2 mt-1">
-                    <label htmlFor="spoken-language" className="text-xs font-medium text-[#86868B] whitespace-nowrap">
-                      Spoken language
-                    </label>
-                    <select
-                      id="spoken-language"
-                      value={spokenLanguage}
-                      onChange={(e) => chooseSpokenLanguage(e.target.value)}
-                      disabled={isTranscribing || isExporting}
-                      className="flex-1 bg-[#2C2C2E] border border-white/[0.08] text-[#F5F5F7] text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#0A84FF] cursor-pointer disabled:opacity-50"
-                    >
-                      {SPOKEN_LANGUAGES.map((l) => (
-                        <option key={l.code} value={l.code} className="bg-[#1C1C1E]">
-                          {l.name}
-                        </option>
-                      ))}
-                    </select>
-                    {detectedLanguage && spokenLanguage === "auto" && (
-                      <span className="text-[11px] text-[#30D158] whitespace-nowrap">
-                        Detected: {SPOKEN_LANGUAGES.find((l) => l.code === detectedLanguage)?.name ?? detectedLanguage}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-[#86868B]">The model downloads once, then works from cache.</p>
-                </div>
-              )}
+                </select>
+                {detectedLanguage && spokenLanguage === "auto" && (
+                  <span className="text-[11px] text-[#30D158] whitespace-nowrap">
+                    Detected: {SPOKEN_LANGUAGES.find((l) => l.code === detectedLanguage)?.name ?? detectedLanguage}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-[#86868B]">The model downloads once, then works from cache.</p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Target Language Selector */}
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-[#86868B]">
-                    Target Language
-                  </label>
-                  <span className="text-[11px] text-[#86868B]">
-                    {TARGET_LANGUAGES.find((l) => l.code === targetLanguage)?.nativeName || ""}
-                  </span>
-                </div>
-                <div className="relative">
-                  <select
-                    value={targetLanguage}
-                    onChange={(e) => {
-                      if (!isPro && e.target.value !== "original") {
-                        openUpgrade("Translating captions into other languages is a Pro feature.");
+            {/* Caption language: as spoken, or translated into English */}
+            <div className="flex flex-col gap-1.5">
+              <span id="caption-language-label" className="text-xs font-medium text-[#86868B] flex items-center gap-1.5">
+                <Languages className="w-3.5 h-3.5" /> Caption language
+              </span>
+              <div
+                role="radiogroup"
+                aria-labelledby="caption-language-label"
+                className="grid grid-cols-2 gap-1 p-1 bg-[#2C2C2E]/60 rounded-xl border border-white/[0.06]"
+              >
+                {[
+                  { english: false, label: "As spoken" },
+                  { english: true, label: "Translate to English" },
+                ].map(({ english, label }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={translateToEnglish === english}
+                    onClick={() => {
+                      if (english && !isPro) {
+                        openUpgrade("Translating captions into English is a Pro feature.");
                         return;
                       }
-                      setTargetLanguage(e.target.value);
+                      setTranslateToEnglish(english);
                     }}
                     disabled={isTranscribing || isExporting}
-                    className="w-full bg-[#2C2C2E] border border-white/[0.08] hover:border-white/15 text-[#F5F5F7] text-xs rounded-xl px-3.5 py-2.5 pr-9 appearance-none focus:outline-none focus:border-[#0A84FF] transition cursor-pointer font-medium disabled:opacity-50"
-                    aria-label="Select target transcription or translation language"
+                    className={`py-2 rounded-lg text-xs font-medium transition cursor-pointer disabled:opacity-50 ${
+                      translateToEnglish === english ? "bg-[#3A3A3C] text-[#F5F5F7]" : "text-[#86868B] hover:text-[#F5F5F7]"
+                    }`}
                   >
-                    {TARGET_LANGUAGES.map((lang) => (
-                      <option
-                        key={lang.code}
-                        value={lang.code}
-                        disabled={engine === "local" && lang.code !== "original" && lang.code !== "English"}
-                        className="bg-[#1C1C1E] text-[#F5F5F7] py-1"
-                      >
-                        [{lang.regionCode}] {lang.name}{" "}
-                        {lang.nativeName && lang.nativeName !== lang.name
-                          ? `(${lang.nativeName})`
-                          : ""}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-[#86868B]">
-                    <Languages className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-                <p className="text-[11px] text-[#86868B] leading-relaxed">
-                  {engine === "local" && (
-                    <span className="block">On-device: original language, or translate to English.</span>
-                  )}
-                  {targetLanguage !== "original"
-                    ? `Translates spoken audio directly into ${targetLanguage} with synchronized word timing.`
-                    : "Transcribes dialogue in its original spoken language without translation."}
-                </p>
+                    {label}
+                  </button>
+                ))}
               </div>
-
-              {/* Prompt Instructions */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-medium text-[#86868B] flex items-center gap-1.5">
-                  Phrasing & Dialect Instructions
-                  {engine === "local" && <span className="text-[10px] text-[#86868B]">(Gemini only)</span>}
-                  {engine === "cloud" && !isPro && (
-                    <button
-                      type="button"
-                      onClick={() => openUpgrade("Custom phrasing instructions are a Pro feature.")}
-                      className="inline-flex items-center gap-1 text-[10px] text-[#FFD60A] cursor-pointer"
-                    >
-                      <Lock className="w-3 h-3" /> Pro
-                    </button>
-                  )}
-                </label>
-                <textarea
-                  value={customPrompt}
-                  onChange={(e) => setCustomPrompt(e.target.value)}
-                  disabled={isTranscribing || isExporting || !isPro || engine === "local"}
-                  placeholder="e.g., Short 1-2 word punchy phrases, Hinglish phrasing, clean punctuation..."
-                  className="w-full h-[76px] bg-[#2C2C2E] border border-white/[0.08] text-[#F5F5F7] text-xs rounded-xl p-3 focus:outline-none focus:border-[#0A84FF] resize-none font-normal placeholder-[#86868B] disabled:opacity-50"
-                />
-              </div>
+              <p className="text-[11px] text-[#86868B] leading-relaxed">
+                {translateToEnglish
+                  ? "Any spoken language becomes English captions, with word timing."
+                  : "Captions stay in the language that is spoken."}
+              </p>
             </div>
 
             {/* Action Footer */}
@@ -902,8 +758,8 @@ export default function App() {
                 <span>
                   {isTranscribing
                     ? "Transcribing..."
-                    : targetLanguage !== "original"
-                    ? `Translate to ${targetLanguage}`
+                    : translateToEnglish
+                    ? "Translate to English"
                     : "Re-Transcribe Audio"}
                 </span>
               </button>

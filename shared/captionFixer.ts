@@ -1,7 +1,7 @@
 /**
- * Caption Doctor: rule-based clean-up for captions from any source (Whisper,
- * Gemini, an imported SRT or hand-typed text). No AI is involved: every fix is
- * a plain rule, so the result is predictable and runs instantly offline.
+ * Caption Doctor: rule-based clean-up for captions from any source (Whisper, an
+ * imported SRT or hand-typed text). No AI is involved: every fix is a plain
+ * rule, so the result is predictable and runs instantly offline.
  *
  * Fixes, in order:
  *  1. text: trims spaces, drops non-speech tags like [Music], removes filler

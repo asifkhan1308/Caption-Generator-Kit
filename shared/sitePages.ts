@@ -245,7 +245,7 @@ export function infoPages(o: SiteOptions): SitePage[] {
       body: `
 <p>Last updated: ${new Date().toISOString().slice(0, 10)}</p>
 <h2>Your videos</h2>
-<p>With the on-device engine, your video and audio are processed in your browser and are not uploaded. If you choose the optional cloud engine, the audio is sent to Google's Gemini API to be transcribed and is not stored by this site.</p>
+<p>On this website, your video and audio are processed in your browser and are not uploaded: speech recognition (Whisper) runs on your own device. The Premiere Pro and After Effects plugin also works on your own computer. Only if you switch the plugin to its optional Server engine is the audio sent to the server you entered, where it is transcribed and not stored.</p>
 <h2>What this site stores</h2>
 <p>To apply fair-use limits, the server keeps a count of minutes used per anonymous browser ID or IP address. Your settings (such as chosen style) are kept in your own browser's local storage. There are no user accounts.</p>
 <h2>Advertising and cookies</h2>

@@ -125,7 +125,6 @@ const FAQ = [
 
 export default function Landing() {
   const config = useAppConfig();
-  const cloud = Boolean(config?.cloudTranscription);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const free = config?.plans.free;
@@ -346,7 +345,7 @@ export default function Landing() {
             <h3 className="text-sm font-semibold text-[#0A84FF]">Pro</h3>
             <p className="mt-2 text-4xl font-bold">{pro?.priceLabel ?? "$12/mo"}</p>
             <ul className="mt-6 space-y-2.5 text-xs flex-1">
-              {proFeatureList(pro, cloud).map((f) => (
+              {proFeatureList(pro).map((f) => (
                 <li key={f} className="flex gap-2"><Check className="w-3.5 h-3.5 text-[#30D158] shrink-0" />{f}</li>
               ))}
             </ul>

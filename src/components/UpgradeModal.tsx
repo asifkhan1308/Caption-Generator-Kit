@@ -15,14 +15,13 @@ interface Props {
   account: AccountState | null;
 }
 
-export function proFeatureList(pro?: AppConfig["plans"]["pro"], cloud = false) {
+export function proFeatureList(pro?: AppConfig["plans"]["pro"]) {
   return [
     `Clips up to ${pro ? Math.round(pro.maxClipSeconds / 60) : 15} minutes`,
     `${pro?.monthlyMinutes ?? 600} transcription minutes / month`,
     "No watermark on exported video",
-    cloud ? "Translate captions into 40+ languages" : "Translate any language into English captions",
+    "Translate any language into English captions",
     "After Effects export (editable text layers)",
-    "Custom phrasing & dialect instructions",
   ];
 }
 
@@ -120,7 +119,7 @@ export default function UpgradeModal({ open, onClose, reason, config, account }:
             </div>
 
             <ul className="space-y-2">
-              {proFeatureList(pro, config?.cloudTranscription).map((f) => (
+              {proFeatureList(pro).map((f) => (
                 <li key={f} className="flex items-start gap-2 text-xs text-[#F5F5F7]">
                   <Check className="w-3.5 h-3.5 text-[#30D158] shrink-0 mt-px" />
                   {f}

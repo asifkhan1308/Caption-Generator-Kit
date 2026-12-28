@@ -10,7 +10,6 @@ export interface PlanLimits {
   translation: boolean;
   watermark: boolean;
   afterEffectsExport: boolean;
-  customPrompt: boolean;
   everythingFree?: boolean;
 }
 
@@ -31,8 +30,6 @@ export interface AccountState {
 export interface AppConfig {
   plans: { free: PlanLimits; pro: PlanLimits };
   checkoutEnabled: boolean;
-  /** true when the server has a Gemini key configured */
-  cloudTranscription: boolean;
   /** No paywall: every feature is free, funded by ads and support */
   freeMode?: boolean;
   ads?: AdsConfig;

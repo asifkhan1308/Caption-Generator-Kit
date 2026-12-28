@@ -11,7 +11,7 @@
 | Languages | 99 Whisper languages, auto-detect, translate to English | Same |
 | Clean-up | **Caption Doctor**: one click fixes overlaps, flicker gaps, too long/short captions, fillers, repeated words, capitals, your own word list. Rule-based, no AI | Same, runs automatically after transcription |
 
-Both run on **free speech recognition (Whisper)** out of the box, so no API key and no per-minute bill. **Gemini** can be switched on as a second option, and is better for Hinglish and for translating into 40+ languages.
+Both run on **free speech recognition (Whisper)** out of the box, so no API key and no per-minute bill. It includes **Hinglish** (Hindi written in English letters) and translation into English.
 
 **It's free for everyone by default.** Every feature is unlocked with no watermark and no sign-up, and the site makes money from **ads** (Google AdSense or a direct sponsor) and a **"Support the developer"** button that shows your payment QR code. If you'd rather sell it, set `FREE_MODE=false` to switch to free and Pro plans with license keys sold through Stripe or any store.
 
@@ -42,18 +42,14 @@ npm run license -- create you@example.com
 Video ─▶ audio (16 kHz) ─▶ speech recognition ─▶ word timings ─▶ 1–3 word captions ─▶ style & animate ─▶ export
                               │
                               ├─ Whisper in the browser   (website · free · audio never leaves the device)
-                              ├─ Whisper on your server   (AE plugin · free · runs on your server's CPU)
-                              └─ Gemini on your server    (optional · paid per minute · best for Hinglish & translation)
+                              └─ Whisper on your server   (plugin's optional server engine · free · your server's CPU)
 ```
 
-| | Whisper (default) | Gemini (optional) |
-|---|---|---|
-| Cost to you | **$0** | Google bills per audio minute |
-| Setup | Nothing | Put `GEMINI_API_KEY` in `.env` |
-| Languages | Detects and transcribes 99 languages, plus **Hinglish** (Hindi written in English letters: "aaj hum baat karenge"); can translate **into English** | Better on mixed/Hinglish speech; translates **into 40+ languages** |
-| Model sizes | Fast (~40 MB), Balanced (~80 MB), Accurate (~250 MB) | — |
-
-Gemini always shows in the engine switch; it's greyed out ("Not enabled") until you add a key.
+| | Whisper |
+|---|---|
+| Cost to you | **$0**: no API key, no per-minute bill |
+| Languages | Detects and transcribes 99 languages, plus **Hinglish** (Hindi written in English letters: "aaj hum baat karenge"); can translate **into English** |
+| Model sizes | Fast (~40 MB), Balanced (~80 MB), Accurate (~250 MB) |
 
 ---
 
@@ -80,14 +76,13 @@ The After Effects plugin doesn't show ads; it shows the support card instead.
 | Transcriptions | 3 per day | 600 minutes per month |
 | Longest clip | 60 seconds | 15 minutes |
 | Watermark on video | Yes | No |
-| Translation | — | ✓ |
+| Translation into English | — | ✓ |
 | After Effects export & plugin layers | — | ✓ |
-| Custom phrasing instructions (Gemini) | — | ✓ |
 
 Every number and the price label can be changed in `.env` (see `.env.example`).
 
 **How strict is it?**
-- Gemini and the AE plugin send audio to your server, so the server checks clip length from the audio itself and nobody can fake it.
+- The plugin's optional **Server** engine sends audio to your server, which checks clip length from the audio itself, so nobody can fake it.
 - In-browser Whisper runs on the user's machine, so the server trusts the clip length the browser reports, and the watermark is drawn in the browser too. A technical user could bypass that. It costs you nothing (no API bill), only a possible upgrade.
 
 ---
@@ -126,7 +121,7 @@ Every number and the price label can be changed in `.env` (see `.env.example`).
    ```
    Customers install the `.zxp` with a free ZXP installer (e.g. aescripts ZXP Installer) and enter their Pro key in the panel. You can also list it on Adobe Exchange.
 
-**Running costs:** with Whisper only, it's just the hosting. The AE plugin's transcription runs on your server's CPU, one job at a time, with one model in memory: plan for about 1 GB of RAM (1.5 GB if users pick Accurate). An 11-second clip takes 2–7 s depending on model size. With Gemini on, you also pay Google per audio minute. Tune the free limits in `.env` against that bill.
+**Running costs:** just the hosting, because transcription runs on each user's own device. Only the plugin's optional **Server** engine uses your server's CPU, one job at a time, with one model in memory: plan for about 1 GB of RAM (1.5 GB if users pick Accurate). An 11-second clip takes 2–7 s depending on model size.
 
 ---
 
@@ -136,11 +131,10 @@ The repo deploys to Vercel as-is: import it in Vercel (or push to a linked repo)
 
 - **Website:** works fully. Captions run on-device in the visitor's browser, and ads, support and the AE script export all work.
 - **AdSense:** `index.html` already carries your verification tag, and `/ads.txt` is served.
-- **After Effects plugin:** server-side Whisper is too big for a Vercel function, so it is off there. Point the plugin at Vercel only if you set `GEMINI_API_KEY` in Vercel and pick Gemini in the panel; otherwise run the server elsewhere (`npm start` on any VPS) for the plugin.
+- **After Effects plugin:** server-side Whisper is too big for a Vercel function, so it is off there. The plugin does not need it: it transcribes on the user's own computer. If you want the optional **Server** engine, run the server elsewhere (`npm start` on any VPS).
 - **Data:** Vercel has no lasting disk, so fair-use counters and license keys live in `/tmp` and reset now and then. That is fine in free mode; for paid plans, host with a real disk (`DATA_DIR`).
-- **Upload size:** Vercel caps requests at 4.5 MB, which limits Gemini uploads to a few minutes of audio.
-- **Settings to add in Vercel** (*Project › Settings › Environment Variables*, then redeploy): `CONTACT_EMAIL` for the Contact page, and optionally `SUPPORT_PAYPAL` / `SUPPORT_KOFI` / `SUPPORT_BMC`, `GEMINI_API_KEY`.
-- **Plugin pointing at your site:** build it with your address baked in, `npm run package:plugin -- --server=https://your-site.vercel.app`. The panel then greys out Whisper and explains what to do if the server can't run it.
+- **Settings to add in Vercel** (*Project › Settings › Environment Variables*, then redeploy): `CONTACT_EMAIL` for the Contact page, and optionally `SUPPORT_PAYPAL` / `SUPPORT_KOFI` / `SUPPORT_BMC`.
+- **Plugin pointing at your site:** build it with your address baked in, `npm run package:plugin -- --server=https://your-site.vercel.app`. The panel then greys out **Server** and explains what to do if the server can't run Whisper.
 
 ## 4c. Guides, About, Privacy and Contact pages
 
@@ -148,7 +142,7 @@ Every build writes static pages that search engines and AdSense reviewers can re
 
 ## 5. The Premiere Pro and After Effects plugin
 
-One panel works in both apps (Premiere Pro 2021+ and After Effects 2020+). Speech recognition runs **inside the panel on the user's computer** (Whisper via transformers.js in a Web Worker), so it needs no server, account or API key. The signed releases carry the Balanced and Accurate models and the speech engine inside the panel (`node ae-plugin/build.mjs --with-model=base,small`); the website's unsigned zip carries Balanced (`--with-model=base`). Either way it works offline straight after installing. Models not inside download once on first use (Fast ≈ 40 MB, Accurate ≈ 250 MB) to `~/Library/Application Support/CaptionStudioPro/models` (macOS) or `%APPDATA%\CaptionStudioPro\models` (Windows); after that it works offline. Offline mode needs WebAssembly SIMD, which Adobe's 2024 and newer apps have. In older versions the panel says so and the user can switch the engine to a Caption Studio server (Whisper or Gemini).
+One panel works in both apps (Premiere Pro 2021+ and After Effects 2020+). Speech recognition runs **inside the panel on the user's computer** (Whisper via transformers.js in a Web Worker), so it needs no server, account or API key. The signed releases carry the Balanced and Accurate models and the speech engine inside the panel (`node ae-plugin/build.mjs --with-model=base,small`); the website's unsigned zip carries Balanced (`--with-model=base`). Either way it works offline straight after installing. Models not inside download once on first use (Fast ≈ 40 MB, Accurate ≈ 250 MB) to `~/Library/Application Support/CaptionStudioPro/models` (macOS) or `%APPDATA%\CaptionStudioPro\models` (Windows); after that it works offline. Offline mode needs WebAssembly SIMD, which Adobe's 2024 and newer apps have. In older versions the panel says so and the user can switch the engine to a Caption Studio server.
 
 **Using it** (*Window › Extensions › Caption Studio Pro*):
 1. **Timeline**: open a sequence (Premiere) or a comp with audio (After Effects).
@@ -183,7 +177,7 @@ Long captions shrink automatically to stay inside the frame. Fonts that aren't i
      for %v in (9 10 11 12 13) do reg add HKCU\Software\Adobe\CSXS.%v /v PlayerDebugMode /t REG_SZ /d 1 /f
      ```
    - Copy `ae-plugin/dist` to the extensions folder as `caption-studio-pro`: `~/Library/Application Support/Adobe/CEP/extensions/` (macOS) or `%APPDATA%\Adobe\CEP\extensions\` (Windows).
-3. Restart Premiere Pro or After Effects. A server is only needed for the Whisper-server and Gemini engines (`npm run dev`, set under **Account & server**).
+3. Restart Premiere Pro or After Effects. A server is only needed for the optional **Server** engine (`npm run dev`, set under **Server (optional)**).
 
 **The website's AE export** (`.jsx`) is the alternative to the plugin for users who don't want to install anything. Download it in the Export tab, then in After Effects choose *File › Scripts › Run Script File*. It works in After Effects CC 2018+.
 
@@ -195,14 +189,12 @@ Everything is optional. Copy `.env.example` to `.env` and uncomment what you nee
 
 | Setting | What it does |
 |---|---|
-| `GEMINI_API_KEY` | Turns on the Gemini engine |
 | `APP_URL` | Your public site address (used for Stripe redirects) |
 | `PORT`, `DATA_DIR`, `TRUST_PROXY` | Server port, where licenses are stored, proxy support |
 | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_MODE` | Stripe checkout (`subscription` or one-time `payment`) |
 | `FREE_DAILY_TRANSCRIPTIONS`, `FREE_MAX_CLIP_SECONDS` | Free plan limits (default 3, 60) |
 | `PRO_MONTHLY_MINUTES`, `PRO_MAX_CLIP_SECONDS`, `PRO_PRICE_LABEL` | Pro plan limits and price shown (default 600, 900, "$12/mo") |
-| `SERVER_WHISPER` | `false` turns off server-side Whisper (the AE plugin then needs Gemini) |
-| `GEMINI_MODELS` | Gemini models to try in order |
+| `SERVER_WHISPER` | `false` turns off server-side Whisper (the plugin then transcribes only on the user's computer) |
 | `FREE_MODE`, `FREE_MODE_MONTHLY_MINUTES` | Everything free (default on) and the per-visitor monthly minutes |
 | `ADSENSE_CLIENT`, `ADSENSE_SLOT_*` | Google AdSense ads |
 | `SPONSOR_IMAGE_URL`, `SPONSOR_LINK_URL`, `SPONSOR_LABEL` | A direct sponsor banner |
@@ -216,9 +208,8 @@ Everything is optional. Copy `.env.example` to `.env` and uncomment what you nee
 | Problem | Fix |
 |---|---|
 | "Could not load the speech model" | Fast and Accurate (and Balanced in builds without `--with-model`) download from Hugging Face on first use; check the internet connection. After that they're cached. |
-| Gemini is greyed out | Add `GEMINI_API_KEY` to `.env` and restart. |
 | Plugin isn't under *Window › Extensions* | Unsigned panels aren't allowed yet (step 2 above), or the folder is nested one level too deep. `CSXS/manifest.xml` must be directly inside `caption-studio-pro`. |
-| Plugin says "Can't reach …" | The server isn't running, or the URL under **Account & server** is wrong. |
+| Plugin says "Can't reach …" | The server isn't running, or the URL under **Server (optional)** is wrong. |
 | Plugin: "No audio output template found" | In After Effects: *Edit › Templates › Output Module*, add a template named **WAV** with audio output only. |
 | Downloaded video is `.webm` | The browser can't record MP4 (e.g. Firefox). Chrome, Edge and Safari produce MP4. |
 | Free limit reached while testing | Create a Pro key with `npm run license -- create`. |
