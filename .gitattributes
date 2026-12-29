@@ -1,0 +1,4 @@
+# Windows runs .bat files with CRLF line endings and macOS runs .command files
+# with LF: keep them exactly as committed on every computer.
+*.bat -text
+*.command -text

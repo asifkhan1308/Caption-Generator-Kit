@@ -144,6 +144,8 @@ if (process.argv.includes("--zip")) {
   const entries = [
     ["Install on Mac.command", join(inst, "Install on Mac.command"), 0o755],
     ["Install on Windows.bat", join(inst, "Install on Windows.bat")],
+    ["If the panel is blank (Mac).command", join(inst, "If the panel is blank (Mac).command"), 0o755],
+    ["If the panel is blank (Windows).bat", join(inst, "If the panel is blank (Windows).bat")],
     ["README.txt", join(inst, "README.txt")],
     ...listFiles(out, "caption-studio-pro", (p) => !p.endsWith(".debug")),
   ];
