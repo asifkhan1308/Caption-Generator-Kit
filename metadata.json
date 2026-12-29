@@ -2,5 +2,5 @@
   "name": "Caption Studio Pro",
   "description": "Generate, edit, and export animated, high-engagement captions for short-form video, with multilingual speech, Hinglish, styled presets, and After Effects export.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

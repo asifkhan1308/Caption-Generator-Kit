@@ -32,7 +32,6 @@ export interface PlanLimits {
   translation: boolean;
   watermark: boolean;
   afterEffectsExport: boolean;
-  customPrompt: boolean;
   /** Free mode: every feature unlocked for everyone, funded by ads & support */
   everythingFree?: boolean;
 }
@@ -58,7 +57,6 @@ export function getPlans(): Record<PlanId, PlanLimits> {
       translation: false,
       watermark: true,
       afterEffectsExport: false,
-      customPrompt: false,
     },
     pro: {
       id: "pro",
@@ -70,7 +68,6 @@ export function getPlans(): Record<PlanId, PlanLimits> {
       translation: true,
       watermark: false,
       afterEffectsExport: true,
-      customPrompt: true,
     },
   };
 }
@@ -156,7 +153,7 @@ export function assertCanTranscribe(
     );
   }
   if (opts.translating && !p.translation) {
-    throw new QuotaError("Translation into other languages is a Pro feature.", "pro_required");
+    throw new QuotaError("Translating captions into English is a Pro feature.", "pro_required");
   }
   const usage = usageSummary(ent);
   if (p.id === "free" && usage.used >= p.dailyTranscriptions) {

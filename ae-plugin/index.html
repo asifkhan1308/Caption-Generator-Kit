@@ -18,7 +18,7 @@
 
   <details id="account" class="card">
     <summary>Server (optional)</summary>
-    <p class="hint">Not needed: captions are made on this computer. A server adds Gemini translation into other languages.</p>
+    <p class="hint">Not needed: captions are made on this computer. A server can do it instead, for slow computers or older Adobe versions.</p>
     <label>Server URL <input id="server-url" type="url" spellcheck="false" placeholder="https://your-domain.com" /></label>
     <label>License key <input id="license-key" spellcheck="false" placeholder="Leave empty while everything is free" /></label>
     <div class="row">
@@ -38,10 +38,9 @@
 
   <section class="card">
     <h2>2 · Transcribe</h2>
-    <div class="seg seg3" role="radiogroup" aria-label="Speech engine">
+    <div class="seg" role="radiogroup" aria-label="Speech engine">
       <label title="Whisper on this computer: free, private, works offline"><input type="radio" name="engine" value="offline" checked /> <span>This computer</span></label>
       <label title="Whisper on your Caption Studio server"><input type="radio" name="engine" value="whisper" /> <span>Server</span></label>
-      <label title="Gemini on your server: can translate into other languages"><input type="radio" name="engine" value="gemini" /> <span>Gemini</span></label>
     </div>
     <p id="offline-hint" class="hint">Free and private: nothing leaves this computer. The first run downloads the speech model once (40–250 MB); after that it works offline.</p>
     <p id="whisper-off" class="hint" hidden>Whisper isn't available on this server. Use "This computer" instead.</p>
@@ -58,10 +57,6 @@
       </div>
       <p id="model-note" class="hint"></p>
       <label class="check"><input type="checkbox" id="translate-en" /> Translate to English</label>
-    </div>
-    <div id="gemini-opts" hidden>
-      <label>Caption language <select id="target-language"></select></label>
-      <p id="gemini-off" class="hint" hidden>Gemini isn't set up on this server. Add a server under "Server (optional)".</p>
     </div>
     <label>Words per caption
       <select id="max-words">
