@@ -1,9 +1,15 @@
 Caption Studio Pro: free auto captions for After Effects and Premiere Pro
 
 INSTALL
-  Mac:     double-click "Install on Mac.command" (if blocked: right-click > Open)
-  Windows: double-click "Install on Windows.bat"
-  Then restart the app and open Window > Extensions > Caption Studio Pro.
+  1. Extract the whole zip. Windows: right-click it and choose Extract All.
+     Mac: double-click it.
+  2. In the extracted folder, double-click "Install on Windows.bat" or
+     "Install on Mac.command".
+  3. Restart the app and open Window > Extensions > Caption Studio Pro.
+
+IF YOUR MAC BLOCKS THE INSTALLER
+  Open System Settings > Privacy & Security, scroll down and click Open Anyway.
+  On macOS 14 or older, right-click the installer and choose Open instead.
 
 IF THE PANEL IS BLANK
   Run "If the panel is blank" for your system, then restart the app.

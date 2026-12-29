@@ -69,6 +69,12 @@ jobs:
           ZXP_CERT_BASE64: ${{ secrets.ZXP_CERT_BASE64 }}
           ZXP_CERT_PASSWORD: ${{ secrets.ZXP_CERT_PASSWORD }}
         run: node ae-plugin/sign.mjs "--tool=$ZXPSIGN" --platform=${{ matrix.platform }}
+      - name: Try the installer
+        # The real one, on the system it's for, with the package made above
+        shell: bash
+        env:
+          INSTALLER_ZIP: ae-plugin/caption-studio-pro-${{ matrix.platform }}.zip
+        run: npx tsx --test --test-reporter=spec tests/installer.test.ts
       - uses: actions/upload-artifact@v4
         with:
           name: caption-studio-pro-${{ matrix.platform }}
@@ -100,5 +106,5 @@ jobs:
           else
             gh release create "$TAG" packages/*.zip packages/*.zxp --target "$GITHUB_SHA" --latest \
               --title "Caption Studio Pro plugin $VERSION" \
-              --notes "Signed panel for Premiere Pro and After Effects. Download the zip for your system, unzip it and double-click the installer. The .zxp files are for ZXP installers."
+              --notes "Signed panel for Premiere Pro and After Effects. Download the zip for your system, extract all of it (Windows: right-click it > Extract All) and double-click the installer. The .zxp files are for ZXP installers."
           fi
